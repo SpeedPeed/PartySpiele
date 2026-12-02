@@ -23,6 +23,8 @@ export interface GameMeta {
   minPlayers: number;
   /** Shows the level (Stufe) selector. */
   levels?: boolean;
+  /** Zeigt ein NEU-Badge auf der Kachel. */
+  isNew?: boolean;
   rules: string[];
   component: LazyExoticComponent<ComponentType>;
 }
@@ -167,6 +169,42 @@ export const GAMES: GameMeta[] = [
     ],
     component: lazy(() => import('./Reaktion')),
   },
+  {
+    id: 'gericht',
+    name: 'Gaudi-Gericht',
+    emoji: '🔨',
+    category: 'trinken',
+    tagline: 'Absurde Anklage, 30 s Plädoyer, Urteil',
+    color: C.orange,
+    minPlayers: 2,
+    levels: true,
+    isNew: true,
+    rules: [
+      'Die App klagt eine Person an und bestimmt Anklage und Verteidigung.',
+      'Beide Seiten haben je 30 Sekunden für ihr Plädoyer – je absurder, desto besser.',
+      'Die Geschworenen stimmen per Daumen ab. Schuldig = die App verhängt ein Urteil.',
+      'Freispruch = die Anklage trinkt für die falsche Anschuldigung.',
+    ],
+    component: lazy(() => import('./Gericht')),
+  },
+  {
+    id: 'kennst-du-mich',
+    name: 'Kennst du mich?',
+    emoji: '🔮',
+    category: 'trinken',
+    tagline: 'Zahl über dich – die anderen schätzen',
+    color: C.cyan,
+    minPlayers: 2,
+    levels: true,
+    isNew: true,
+    rules: [
+      'Eine Person beantwortet heimlich eine Zahlenfrage über sich (z. B. Akkustand, Anzahl Schuhe).',
+      'Alle anderen tippen ihre Schätzung ein.',
+      'Am nächsten dran verteilt 2 Schlucke (Volltreffer: 4). Am weitesten daneben trinkt 2.',
+      'Bei 📱-Fragen muss der Beweis am Handy gezeigt werden!',
+    ],
+    component: lazy(() => import('./KennstDuMich')),
+  },
 
   // ---------------- Karten ----------------
   {
@@ -302,6 +340,23 @@ export const GAMES: GameMeta[] = [
       'Ausführliche Gaudi-Regeln für Bierpong & Flunkyball findest du in den Tabs.',
     ],
     component: lazy(() => import('./Turnier')),
+  },
+  {
+    id: 'geheimauftrag',
+    name: 'Geheimauftrag',
+    emoji: '🕵️',
+    category: 'party',
+    tagline: 'Heimliche Missionen für den ganzen Abend',
+    color: C.purple,
+    minPlayers: 3,
+    levels: true,
+    isNew: true,
+    rules: [
+      'Das Handy geht reihum – jede Person liest heimlich ihren Auftrag (z. B. „Bring Max dazu, Banane zu sagen“).',
+      'Erledige ihn irgendwann am Abend, ohne dass es auffällt. Danach: in der App „Erfüllt“ drücken und Schlucke verteilen.',
+      'Wer jemanden verdächtigt, klagt laut an. Richtig = die Person ist „erwischt“, trinkt und bekommt einen neuen Auftrag. Falscher Verdacht = 1 Schluck.',
+    ],
+    component: lazy(() => import('./Geheimauftrag')),
   },
   {
     id: 'regel-generator',
