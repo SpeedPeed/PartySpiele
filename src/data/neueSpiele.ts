@@ -106,3 +106,45 @@ export const ZAHL_FRAGEN: ZahlFrage[] = [
   { t: 'Wie viele Leute hier würde {p} küssen, wenn niemand es erfährt?', l: 3 },
   { t: 'Auf einer Skala von 0 bis 10: Wie peinlich war {p}s schlimmster Rausch?', l: 3 },
 ];
+
+/** Experten-Runde: absurde Vortragsthemen. */
+export const EXPERTEN_THEMEN: string[] = [
+  'Die geheimen Paarungsrituale von Gartenzwergen',
+  'Warum Socken in der Waschmaschine verschwinden',
+  'Die Geschichte des Kaiserschmarrns von der Steinzeit bis heute',
+  'Wie man einer Taube das Schachspielen beibringt',
+  'Die unterschätzte Kampfkunst des Schuhplattelns',
+  'Warum Montage wissenschaftlich gesehen länger dauern',
+  'Die richtige Atemtechnik beim Bieröffnen',
+  'Wirtschaftliche Folgen eines weltweiten Leberkäse-Mangels',
+  'Die Psychologie von Leuten, die im Kino rascheln',
+  'Wie Katzen heimlich das Internet regieren',
+  'Die perfekte Strategie für ein Buffet mit 40 Leuten',
+  'Warum der Wackeldackel ein Kulturgut ist',
+  'Erste Hilfe bei akutem Ohrwurm',
+  'Die Kunst, auf einer Party unauffällig zu gehen',
+  'Der Einfluss des Mondes auf Gruppenchats',
+  'Wie man im Lift richtig Smalltalk führt',
+  'Sind Gummibärchen Wirbeltiere?',
+  'Die dunkle Seite der Sauna-Aufgüsse',
+  'Warum Erwachsene Bällebäder brauchen',
+  'Fortgeschrittenes Après-Ski für Einsteiger',
+  'Die Rolle des Kühlschranks bei nächtlichen Entscheidungen',
+  'Wie man ein Fondue diplomatisch teilt',
+  'Die Zukunft der Brieftaube im 5G-Zeitalter',
+  'Warum Tupperware-Deckel nie passen – eine Verschwörung',
+];
+
+/** Geschichten-Kette: Startsätze. */
+export const STORY_STARTS: string[] = [
+  'Es war einmal ein Hausmeister, der eines Morgens einen Drachen im Keller fand …',
+  'Als die Oma zum ersten Mal Technoparty sagte, ahnte noch niemand …',
+  'Mitten in der Nacht klingelte es an der Tür, und draußen stand ein Pinguin mit Koffer …',
+  'Der Bürgermeister von Hintertupfing hatte einen genialen Plan …',
+  'Auf der Skihütte ging plötzlich das Licht aus …',
+  'Das Navi sagte: „In 300 Metern links abbiegen – in eine andere Dimension.“ …',
+  'Beim Grillen fand jemand eine Flaschenpost im Ketchup …',
+  'Am ersten Arbeitstag als Astronaut passierte gleich ein Missgeschick …',
+  'Die Katze des Nachbarn konnte seit gestern sprechen, und sie hatte Forderungen …',
+  'Der Kühlschrank öffnete sich von selbst und eine Stimme sagte …',
+];

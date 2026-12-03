@@ -5,10 +5,10 @@ export type Category = 'trinken' | 'karten' | 'raten' | 'party' | 'tools';
 export const CATEGORIES: { id: Category | 'online' | 'alle'; label: string; color: string }[] = [
   { id: 'alle', label: '★ Alle', color: 'var(--yellow)' },
   { id: 'trinken', label: '🍺 Trinkspiele', color: 'var(--pink)' },
-  { id: 'online', label: '📡 Multi-Handy', color: 'var(--green)' },
-  { id: 'karten', label: '🃏 Karten', color: 'var(--cyan)' },
-  { id: 'raten', label: '🧠 Raten', color: 'var(--purple)' },
   { id: 'party', label: '🎉 Party', color: 'var(--orange)' },
+  { id: 'raten', label: '🧠 Raten', color: 'var(--purple)' },
+  { id: 'karten', label: '🃏 Karten', color: 'var(--cyan)' },
+  { id: 'online', label: '📡 Multi-Handy', color: 'var(--green)' },
   { id: 'tools', label: '🎲 Tools', color: 'var(--green)' },
 ];
 
@@ -206,6 +206,25 @@ export const GAMES: GameMeta[] = [
     component: lazy(() => import('./KennstDuMich')),
   },
 
+  {
+    id: 'prophet',
+    name: 'Der Prophet',
+    emoji: '🔭',
+    category: 'trinken',
+    tagline: 'Sag voraus, wie die Runde wählt',
+    color: C.purple,
+    minPlayers: 3,
+    levels: true,
+    isNew: true,
+    rules: [
+      'Die App zeigt eine „Würdest du eher“-Frage. Eine Person ist der Prophet.',
+      'Der Prophet sagt laut voraus, wie viele der anderen sich für 🅰️ entscheiden.',
+      'Dann heben alle, die 🅰️ wählen, die Hand. Jede Person Abweichung = 1 Schluck für den Propheten.',
+      'Volltreffer: Der Prophet verteilt 3 Schlucke.',
+    ],
+    component: lazy(() => import('./Prophet')),
+  },
+
   // ---------------- Karten ----------------
   {
     id: 'ring-of-fire',
@@ -340,6 +359,39 @@ export const GAMES: GameMeta[] = [
       'Ausführliche Gaudi-Regeln für Bierpong & Flunkyball findest du in den Tabs.',
     ],
     component: lazy(() => import('./Turnier')),
+  },
+  {
+    id: 'experten',
+    name: 'Experten-Runde',
+    emoji: '🎓',
+    category: 'party',
+    tagline: '45 s Fachvortrag über absoluten Unsinn',
+    color: C.green,
+    minPlayers: 2,
+    isNew: true,
+    rules: [
+      'Eine Person bekommt ein absurdes Thema und hält 45 Sekunden einen überzeugten Fachvortrag.',
+      'Danach stellt jede Person aus dem Publikum eine kritische Fachfrage.',
+      'Die Runde vergibt 1–5 Sterne: 1–2 Sterne = trinken, 5 Sterne = Schlucke verteilen.',
+      'Wer während des Vortrags lacht, nimmt einen Schluck.',
+    ],
+    component: lazy(() => import('./Experten')),
+  },
+  {
+    id: 'geschichten-kette',
+    name: 'Geschichten-Kette',
+    emoji: '📖',
+    category: 'party',
+    tagline: 'Reihum weitererzählen – mit Pflichtwort',
+    color: C.yellow,
+    minPlayers: 2,
+    isNew: true,
+    rules: [
+      'Die App beginnt eine Geschichte. Reihum erzählt jede Person einen Satz weiter.',
+      'Jede Person bekommt ein Pflichtwort, das in 15 Sekunden in den Satz muss.',
+      'Wer es nicht schafft, trinkt so viele Schlucke, wie die Kette lang ist (max. 5) – dann beginnt eine neue Geschichte.',
+    ],
+    component: lazy(() => import('./GeschichtenKette')),
   },
   {
     id: 'geheimauftrag',

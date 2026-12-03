@@ -1,6 +1,6 @@
 # 🍺 Gaudi Games
 
-Die Party- und Trinkspiel-App mit Retro-Arcade-Look: über 25 Spiele zum Durchreichen auf einem Handy plus 10 Spiele, bei denen sich mehrere Handys per Raum-Code verbinden. Tausende Fragen, Aufgaben und Begriffe, auf Deutsch mit österreichischem Einschlag.
+Die Party- und Trinkspiel-App mit Retro-Arcade-Look: über 30 Spiele zum Durchreichen auf einem Handy plus 10 Spiele, bei denen sich mehrere Handys per Raum-Code verbinden. Tausende Fragen, Aufgaben und Begriffe, auf Deutsch mit österreichischem Einschlag.
 
 Die App läuft als **Progressive Web App**: Link im Handy-Browser öffnen, dann „Zum Home-Bildschirm hinzufügen“. Danach funktioniert sie wie eine normale App, die Einzelhandy-Spiele auch offline.
 
@@ -13,7 +13,7 @@ Die App läuft als **Progressive Web App**: Link im Handy-Browser öffnen, dann 
 - Chiptune-Sounds, Vibration, Konfetti, Bildschirm bleibt beim Spielen an
 
 ### Ein Handy (durchreichen)
-Gaudi-Mix (à la Piccolo) · Wahrheit oder Pflicht · Ich hab noch nie · Wer würde eher · Paranoia · Würdest du eher · Heißer Stuhl · Deep Talk · Reaktions-Duell · Ring of Fire · Busfahrer (inkl. Pyramide) · Höher oder Tiefer · Wer bin ich? (Handy an die Stirn) · Tabu · Activity · Wortbombe · Zungenbrecher · Bierpong- & Flunkyball-Turnier · Hausregel-Generator
+Gaudi-Mix (à la Piccolo) · Wahrheit oder Pflicht · Ich hab noch nie · Wer würde eher · Paranoia · Würdest du eher · Heißer Stuhl · Deep Talk · Reaktions-Duell · Ring of Fire · Busfahrer (inkl. Pyramide) · Höher oder Tiefer · Wer bin ich? (Handy an die Stirn) · Tabu · Activity · Wortbombe · Zungenbrecher · Bierpong- & Flunkyball-Turnier · Hausregel-Generator · Gaudi-Gericht · Kennst du mich? · Der Prophet · Geheimauftrag · Experten-Runde · Geschichten-Kette
 
 ### Mehrere Handys (Raum-Code)
 Undercover · Werwolf (die App ist der Erzähler) · Spyfall · Quiz-Duell · Gaudi-Antworten (Quiplash-Stil) · Montagsmaler · Bluff · Wer würde eher (anonym) · Anonyme Beichte · Schätzmeister
