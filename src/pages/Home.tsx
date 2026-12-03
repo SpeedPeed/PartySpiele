@@ -53,6 +53,19 @@ export default function Home() {
         </div>
         {players.length === 0 && <div className="notice">Tipp: Trag zuerst eure Namen ein – dann setzt die App sie in Aufgaben ein!</div>}
 
+        <Button
+          block
+          color="pink"
+          onClick={() => {
+            // Nur Spiele, für die genug Leute eingetragen sind; Tools zählen nicht als Spiel.
+            const ok = GAMES.filter((g) => g.category !== 'tools' && players.length >= g.minPlayers);
+            sfx.powerup();
+            nav('/spiel/' + ok[Math.floor(Math.random() * ok.length)].id);
+          }}
+        >
+          🎰 Überrasch mich!
+        </Button>
+
         <div className="cat-tabs">
           {CATEGORIES.map((c) => (
             <button key={c.id} className={'cat-tab' + (cat === c.id ? ' active' : '')} onClick={() => choose(c.id)}>
@@ -89,6 +102,7 @@ export default function Home() {
                 nav('/spiel/' + g.id);
               }}
             >
+              {g.isNew && <span className="t-online t-new">NEU</span>}
               <span className="t-emoji">{g.emoji}</span>
               <span className="t-name">{g.name}</span>
               <span className="t-tag">{g.tagline}</span>
