@@ -10,7 +10,7 @@ import './mixSpiele.css';
 
 type Phase = 'show' | 'count' | 'voted';
 
-function Stepper({ label, value, onChange, color }: { label: string; value: number; onChange: (v: number) => void; color: 'pink' | 'cyan' }) {
+export function Stepper({ label, value, onChange, color }: { label: string; value: number; onChange: (v: number) => void; color: 'pink' | 'cyan' }) {
   return (
     <div className="col" style={{ alignItems: 'center', gap: 4 }}>
       <span className="pixel" style={{ fontSize: 10, color: `var(--${color})` }}>

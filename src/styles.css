@@ -172,7 +172,7 @@ p { margin: 6px 0; }
   animation: cardIn .35s cubic-bezier(.2,1.4,.4,1);
 }
 .card .card-kicker { font-family: var(--pixel); font-size: 10px; color: var(--cc, var(--pink)); letter-spacing: 1px; text-transform: uppercase; }
-.card .card-text { font-size: 30px; line-height: 1.15; }
+.card .card-text { font-size: 30px; line-height: 1.15; white-space: pre-line; }
 .card .card-text.long { font-size: 25px; }
 .card .card-text b, .card .card-text .name { color: var(--yellow); }
 .card .card-emoji { font-size: 48px; line-height: 1; }
@@ -198,6 +198,7 @@ p { margin: 6px 0; }
 .cat-tab { flex: 0 0 auto; padding: 10px 12px; font-family: var(--pixel); font-size: 9px; background: var(--panel); border: none; cursor: pointer; box-shadow: 0 0 0 3px var(--shadow); color: var(--muted); }
 .cat-tab.active { background: var(--yellow); color: #2a1600; }
 
+.home-sec { margin: 14px 4px 2px; font-size: 12px; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 4px; }
 .tile {
   --tc: var(--pink);

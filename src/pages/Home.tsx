@@ -27,8 +27,16 @@ export default function Home() {
     sessionStorage.setItem('gaudi-cat', c);
   };
 
-  const showOnline = cat === 'alle' || cat === 'online';
-  const list = cat === 'alle' ? GAMES : GAMES.filter((g) => g.category === cat);
+  // Pro Kategorie ein Abschnitt, neue Spiele zuerst; „Alle“ zeigt alle Abschnitte mit Überschrift.
+  const sections = CATEGORIES.filter((c) => c.id !== 'alle' && (cat === 'alle' || c.id === cat)).map((c) => ({
+    ...c,
+    tiles:
+      c.id === 'online'
+        ? ONLINE_META.map((g) => ({ ...g, key: 'o-' + g.id, to: '/online', badge: <span className="t-online">ONLINE</span> }))
+        : GAMES.filter((g) => g.category === c.id)
+            .sort((x, y) => Number(!!y.isNew) - Number(!!x.isNew))
+            .map((g) => ({ ...g, key: g.id, to: '/spiel/' + g.id, badge: g.isNew ? <span className="t-online t-new">NEU</span> : null })),
+  }));
 
   return (
     <div className="app">
@@ -74,41 +82,33 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="tiles">
-          {showOnline &&
-            ONLINE_META.map((g) => (
-              <button
-                key={'o-' + g.id}
-                className="tile"
-                style={{ '--tc': g.color } as CSSProperties}
-                onClick={() => {
-                  sfx.select();
-                  nav('/online');
-                }}
-              >
-                <span className="t-online">ONLINE</span>
-                <span className="t-emoji">{g.emoji}</span>
-                <span className="t-name">{g.name}</span>
-                <span className="t-tag">{g.tagline}</span>
-              </button>
-            ))}
-          {list.map((g) => (
-            <button
-              key={g.id}
-              className="tile"
-              style={{ '--tc': g.color } as CSSProperties}
-              onClick={() => {
-                sfx.select();
-                nav('/spiel/' + g.id);
-              }}
-            >
-              {g.isNew && <span className="t-online t-new">NEU</span>}
-              <span className="t-emoji">{g.emoji}</span>
-              <span className="t-name">{g.name}</span>
-              <span className="t-tag">{g.tagline}</span>
-            </button>
-          ))}
-        </div>
+        {sections.map((sec) => (
+          <section key={sec.id}>
+            {cat === 'alle' && (
+              <h2 className="home-sec" style={{ color: sec.color }}>
+                {sec.label} <span className="muted small">{sec.tiles.length}</span>
+              </h2>
+            )}
+            <div className="tiles">
+              {sec.tiles.map((g) => (
+                <button
+                  key={g.key}
+                  className="tile"
+                  style={{ '--tc': g.color } as CSSProperties}
+                  onClick={() => {
+                    sfx.select();
+                    nav(g.to);
+                  }}
+                >
+                  {g.badge}
+                  <span className="t-emoji">{g.emoji}</span>
+                  <span className="t-name">{g.name}</span>
+                  <span className="t-tag">{g.tagline}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
 
         <div className="grid3" style={{ marginTop: 10 }}>
           <Button small color="purple" onClick={() => nav('/statistik')}>
