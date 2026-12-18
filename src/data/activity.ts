@@ -1,4 +1,21 @@
 import type { ActivityWord } from './types';
+import ACTIVITY_WORDS_x_1 from './more/ACTIVITY_WORDS.x-1';
+import ACTIVITY_WORDS_x_10 from './more/ACTIVITY_WORDS.x-10';
+import ACTIVITY_WORDS_x_11 from './more/ACTIVITY_WORDS.x-11';
+import ACTIVITY_WORDS_x_12 from './more/ACTIVITY_WORDS.x-12';
+import ACTIVITY_WORDS_x_13 from './more/ACTIVITY_WORDS.x-13';
+import ACTIVITY_WORDS_x_14 from './more/ACTIVITY_WORDS.x-14';
+import ACTIVITY_WORDS_x_15 from './more/ACTIVITY_WORDS.x-15';
+import ACTIVITY_WORDS_x_16 from './more/ACTIVITY_WORDS.x-16';
+import ACTIVITY_WORDS_x_17 from './more/ACTIVITY_WORDS.x-17';
+import ACTIVITY_WORDS_x_2 from './more/ACTIVITY_WORDS.x-2';
+import ACTIVITY_WORDS_x_3 from './more/ACTIVITY_WORDS.x-3';
+import ACTIVITY_WORDS_x_4 from './more/ACTIVITY_WORDS.x-4';
+import ACTIVITY_WORDS_x_5 from './more/ACTIVITY_WORDS.x-5';
+import ACTIVITY_WORDS_x_6 from './more/ACTIVITY_WORDS.x-6';
+import ACTIVITY_WORDS_x_7 from './more/ACTIVITY_WORDS.x-7';
+import ACTIVITY_WORDS_x_8 from './more/ACTIVITY_WORDS.x-8';
+import ACTIVITY_WORDS_x_9 from './more/ACTIVITY_WORDS.x-9';
 
 export const ACTIVITY_WORDS: ActivityWord[] = [
   { w: 'Apfel', d: 1 },
@@ -549,4 +566,21 @@ export const ACTIVITY_WORDS: ActivityWord[] = [
   { w: 'Morgenmuffel', d: 3 },
   { w: 'Sitzfleisch', d: 3 },
   { w: 'Torschlusspanik', d: 3 },
+  ...ACTIVITY_WORDS_x_1,
+  ...ACTIVITY_WORDS_x_10,
+  ...ACTIVITY_WORDS_x_11,
+  ...ACTIVITY_WORDS_x_12,
+  ...ACTIVITY_WORDS_x_13,
+  ...ACTIVITY_WORDS_x_14,
+  ...ACTIVITY_WORDS_x_15,
+  ...ACTIVITY_WORDS_x_16,
+  ...ACTIVITY_WORDS_x_17,
+  ...ACTIVITY_WORDS_x_2,
+  ...ACTIVITY_WORDS_x_3,
+  ...ACTIVITY_WORDS_x_4,
+  ...ACTIVITY_WORDS_x_5,
+  ...ACTIVITY_WORDS_x_6,
+  ...ACTIVITY_WORDS_x_7,
+  ...ACTIVITY_WORDS_x_8,
+  ...ACTIVITY_WORDS_x_9,
 ];

@@ -1,4 +1,6 @@
 import type { SpyLocation } from './types';
+import SPYFALL_x_1 from './more/SPYFALL.x-1';
+import SPYFALL_x_2 from './more/SPYFALL.x-2';
 
 export const SPYFALL: SpyLocation[] = [
   {
@@ -281,4 +283,6 @@ export const SPYFALL: SpyLocation[] = [
     emoji: '🔧',
     rollen: ['Mechaniker', 'Lehrling', 'Chef', 'Kunde', 'Lackierer', 'Ersatzteilhändler', 'Pickerl-Prüfer', 'Abschleppwagenfahrer'],
   },
+  ...SPYFALL_x_1,
+  ...SPYFALL_x_2,
 ];

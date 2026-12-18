@@ -1,4 +1,10 @@
 import type { Prompt } from './types';
+import WAHRHEIT_x_1 from './more/WAHRHEIT.x-1';
+import WAHRHEIT_x_2 from './more/WAHRHEIT.x-2';
+import WAHRHEIT_x_3 from './more/WAHRHEIT.x-3';
+import WAHRHEIT_x_4 from './more/WAHRHEIT.x-4';
+import WAHRHEIT_x_5 from './more/WAHRHEIT.x-5';
+import WAHRHEIT_x_6 from './more/WAHRHEIT.x-6';
 
 export const WAHRHEIT: Prompt[] = [
   { t: 'Was ist das Peinlichste, das du je in einem Gruppenchat gepostet hast?', l: 1 },
@@ -325,4 +331,10 @@ export const WAHRHEIT: Prompt[] = [
   { t: 'Was ist das Ungewöhnlichste, das dich je erregt hat?', l: 4 },
   { t: 'Was war das Wildeste, das du je in einem Hotelzimmer getrieben hast?', l: 4 },
   { t: 'Beschreib deinen perfekten Sex in drei Worten.', l: 4 },
+  ...WAHRHEIT_x_1,
+  ...WAHRHEIT_x_2,
+  ...WAHRHEIT_x_3,
+  ...WAHRHEIT_x_4,
+  ...WAHRHEIT_x_5,
+  ...WAHRHEIT_x_6,
 ];

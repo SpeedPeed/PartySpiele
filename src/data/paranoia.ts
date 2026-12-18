@@ -1,4 +1,11 @@
 import type { Prompt } from './types';
+import PARANOIA_x_1 from './more/PARANOIA.x-1';
+import PARANOIA_x_2 from './more/PARANOIA.x-2';
+import PARANOIA_x_3 from './more/PARANOIA.x-3';
+import PARANOIA_x_4 from './more/PARANOIA.x-4';
+import PARANOIA_x_5 from './more/PARANOIA.x-5';
+import PARANOIA_x_6 from './more/PARANOIA.x-6';
+import PARANOIA_x_7 from './more/PARANOIA.x-7';
 
 /** Paranoia: Frage wird ins Ohr geflüstert, Antwort ist der Name einer anwesenden Person. */
 export const PARANOIA: Prompt[] = [
@@ -216,4 +223,11 @@ export const PARANOIA: Prompt[] = [
   { t: 'Wer hier ist am ehesten heimlich ein Sexgott oder eine Sexgöttin?', l: 4 },
   { t: 'Wer hier hatte schon mal Sex mit jemandem, dessen Namen er oder sie nicht wusste?', l: 4 },
   { t: 'Wer hier würde am ehesten Schlagobers im Schlafzimmer einsetzen?', l: 4 },
+  ...PARANOIA_x_1,
+  ...PARANOIA_x_2,
+  ...PARANOIA_x_3,
+  ...PARANOIA_x_4,
+  ...PARANOIA_x_5,
+  ...PARANOIA_x_6,
+  ...PARANOIA_x_7,
 ];

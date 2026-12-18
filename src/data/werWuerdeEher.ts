@@ -1,4 +1,12 @@
 import type { Prompt } from './types';
+import WER_WUERDE_EHER_x_1 from './more/WER_WUERDE_EHER.x-1';
+import WER_WUERDE_EHER_x_2 from './more/WER_WUERDE_EHER.x-2';
+import WER_WUERDE_EHER_x_3 from './more/WER_WUERDE_EHER.x-3';
+import WER_WUERDE_EHER_x_4 from './more/WER_WUERDE_EHER.x-4';
+import WER_WUERDE_EHER_x_5 from './more/WER_WUERDE_EHER.x-5';
+import WER_WUERDE_EHER_x_6 from './more/WER_WUERDE_EHER.x-6';
+import WER_WUERDE_EHER_x_7 from './more/WER_WUERDE_EHER.x-7';
+import WER_WUERDE_EHER_x_8 from './more/WER_WUERDE_EHER.x-8';
 
 /** "Wer würde eher ..." – nur der Satzteil danach, klein beginnend, ohne Fragezeichen. */
 export const WER_WUERDE_EHER: Prompt[] = [
@@ -361,4 +369,12 @@ export const WER_WUERDE_EHER: Prompt[] = [
   { t: 'eine Nacht in einem Liebeshotel buchen und das Zimmer mit Spiegeldecke wählen', l: 4 },
 
   // ---------- Ende ----------
+  ...WER_WUERDE_EHER_x_1,
+  ...WER_WUERDE_EHER_x_2,
+  ...WER_WUERDE_EHER_x_3,
+  ...WER_WUERDE_EHER_x_4,
+  ...WER_WUERDE_EHER_x_5,
+  ...WER_WUERDE_EHER_x_6,
+  ...WER_WUERDE_EHER_x_7,
+  ...WER_WUERDE_EHER_x_8,
 ];

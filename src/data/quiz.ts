@@ -1,4 +1,8 @@
 import type { QuizQuestion } from './types';
+import QUIZ_a_1 from './more/QUIZ.a-1';
+import QUIZ_a_2 from './more/QUIZ.a-2';
+import QUIZ_b_1 from './more/QUIZ.b-1';
+import QUIZ_b_2 from './more/QUIZ.b-2';
 
 export const QUIZ: QuizQuestion[] = [
   // Österreich
@@ -414,4 +418,8 @@ export const QUIZ: QuizQuestion[] = [
   { q: 'Wie viel ist in einem „Stamperl" ungefähr drin?', a: ['10 cl', '2 bis 4 cl', '0,25 Liter', 'Ein halber Liter'], c: 1, cat: 'Party & Alkohol' },
   { q: 'Woraus wird ein Obstler traditionell gebrannt?', a: ['Aus Bananen', 'Aus Trauben', 'Aus Äpfeln und Birnen', 'Aus Kirschen'], c: 2, cat: 'Party & Alkohol' },
   { q: 'Was ist ein „Flachmann"?', a: ['Ein Bierdeckel', 'Ein leeres Glas', 'Eine kleine flache Taschenflasche', 'Ein schlechter Witz'], c: 2, cat: 'Party & Alkohol' },
+  ...QUIZ_a_1,
+  ...QUIZ_a_2,
+  ...QUIZ_b_1,
+  ...QUIZ_b_2,
 ];

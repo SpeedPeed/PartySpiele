@@ -1,6 +1,12 @@
 import type { WordCategory } from './types';
+import w1 from './more/WER_BIN_ICH.words-1';
+import w2 from './more/WER_BIN_ICH.words-2';
+import w3 from './more/WER_BIN_ICH.words-3';
+import w4 from './more/WER_BIN_ICH.words-4';
+import w5 from './more/WER_BIN_ICH.words-5';
+import w6 from './more/WER_BIN_ICH.words-6';
 
-export const WER_BIN_ICH: WordCategory[] = [
+const BASE: WordCategory[] = [
   {
     id: 'promis-international',
     name: 'Promis international',
@@ -1418,3 +1424,7 @@ export const WER_BIN_ICH: WordCategory[] = [
     ],
   },
 ];
+
+const EXTRA = [w1, w2, w3, w4, w5, w6];
+
+export const WER_BIN_ICH: WordCategory[] = BASE.map((c) => ({ ...c, words: [...new Set([...c.words, ...EXTRA.flatMap((x) => x[c.id] ?? [])])] }));

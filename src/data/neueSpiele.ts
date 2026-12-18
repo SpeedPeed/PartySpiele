@@ -1,4 +1,6 @@
 import type { Prompt } from './types';
+import ANKLAGEN_x_1 from './more/ANKLAGEN.x-1';
+import AUFTRAEGE_x_1 from './more/AUFTRAEGE.x-1';
 
 /** Geheimauftrag: heimliche Mission für den Abend. {p2}/{p3} = andere Spieler. */
 export const AUFTRAEGE: Prompt[] = [
@@ -33,6 +35,7 @@ export const AUFTRAEGE: Prompt[] = [
   { t: 'Bring die ganze Runde dazu, gemeinsam „Prost“ zu rufen.', l: 3 },
   { t: 'Halte zehn Sekunden Händchen mit {p2} – ohne eine Erklärung.', l: 3 },
   { t: 'Bring {p2} dazu, dir ein peinliches Geheimnis zu erzählen.', l: 3 },
+  ...AUFTRAEGE_x_1,
 ];
 
 /** Gaudi-Gericht: absurde Anklagen. {p} = angeklagte Person. */
@@ -60,6 +63,7 @@ export const ANKLAGEN: Prompt[] = [
   { t: '{p} hat schon mal jemanden aus dieser Runde geküsst – oder wollte es.', l: 3 },
   { t: '{p} hat bei der letzten Feier ein Blackout gehabt und tut so, als wäre nichts gewesen.', l: 3 },
   { t: '{p} hat heimlich einen Crush auf jemanden hier.', l: 3 },
+  ...ANKLAGEN_x_1,
 ];
 
 /** Strafen bei Schuldspruch. {p} = verurteilt, {p2} = Anklage. */

@@ -1,4 +1,5 @@
 import type { Prompt } from './types';
+import HEISSER_STUHL_x_1 from './more/HEISSER_STUHL.x-1';
 
 export const HEISSER_STUHL: Prompt[] = [
   { t: 'Was war dein erster Eindruck von jeder Person hier?', l: 1 },
@@ -157,4 +158,5 @@ export const HEISSER_STUHL: Prompt[] = [
   { t: 'Was trägst du gerade drunter?', l: 4 },
   { t: 'Sex am ersten Date – ja oder nein?', l: 4 },
   { t: 'Welcher Promi taucht in deinen Fantasien auf?', l: 4 },
+  ...HEISSER_STUHL_x_1,
 ];

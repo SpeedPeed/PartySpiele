@@ -1,4 +1,9 @@
 import type { Prompt } from './types';
+import DEEP_TALK_x_1 from './more/DEEP_TALK.x-1';
+import DEEP_TALK_x_2 from './more/DEEP_TALK.x-2';
+import DEEP_TALK_x_3 from './more/DEEP_TALK.x-3';
+import DEEP_TALK_x_4 from './more/DEEP_TALK.x-4';
+import DEEP_TALK_x_5 from './more/DEEP_TALK.x-5';
 
 /** Deep Talk: Gesprächsfragen für ruhigere Runden spät in der Nacht (Du-Form). */
 export const DEEP_TALK: Prompt[] = [
@@ -134,4 +139,9 @@ export const DEEP_TALK: Prompt[] = [
   { t: 'Was macht für dich eine Person wirklich anziehend – jenseits vom Aussehen?', l: 4 },
   { t: 'Was hast du in Sachen Liebe und Sex erst spät verstanden?', l: 4 },
   { t: 'Woran merkst du, dass zwischen dir und jemandem eine echte Verbindung da ist?', l: 4 },
+  ...DEEP_TALK_x_1,
+  ...DEEP_TALK_x_2,
+  ...DEEP_TALK_x_3,
+  ...DEEP_TALK_x_4,
+  ...DEEP_TALK_x_5,
 ];

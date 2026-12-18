@@ -1,4 +1,13 @@
 import type { Prompt } from './types';
+import PFLICHT_x_1 from './more/PFLICHT.x-1';
+import PFLICHT_x_2 from './more/PFLICHT.x-2';
+import PFLICHT_x_3 from './more/PFLICHT.x-3';
+import PFLICHT_x_4 from './more/PFLICHT.x-4';
+import PFLICHT_x_5 from './more/PFLICHT.x-5';
+import PFLICHT_x_6 from './more/PFLICHT.x-6';
+import PFLICHT_x_7 from './more/PFLICHT.x-7';
+import PFLICHT_x_8 from './more/PFLICHT.x-8';
+import PFLICHT_x_9 from './more/PFLICHT.x-9';
 
 export const PFLICHT: Prompt[] = [
   { t: 'Imitiere {p2} so lange, bis jemand lacht – oder nimm {s:2}.', l: 1 },
@@ -323,4 +332,13 @@ export const PFLICHT: Prompt[] = [
   { t: 'Mach den sexyesten Augenaufschlag der Welt in Richtung {p3} – wenn {p3} rot wird, verteil {s:3}, sonst nimm {s:3}.', l: 4 },
   { t: 'Zeig vor, wie du nach dem Sex aussiehst – Frisur, Blick, Haltung – oder nimm {s:4}.', l: 4 },
   { t: 'Lass {p2} eine Zone deines Körpers auswählen, die du für 10 Sekunden selbst sinnlich streicheln musst – jugendfrei für Zuschauer reicht – oder nimm {s:4}.', l: 4 },
+  ...PFLICHT_x_1,
+  ...PFLICHT_x_2,
+  ...PFLICHT_x_3,
+  ...PFLICHT_x_4,
+  ...PFLICHT_x_5,
+  ...PFLICHT_x_6,
+  ...PFLICHT_x_7,
+  ...PFLICHT_x_8,
+  ...PFLICHT_x_9,
 ];

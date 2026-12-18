@@ -1,4 +1,10 @@
 import type { Level, MixCard } from './types';
+import GAUDI_MIX_af_1 from './more/GAUDI_MIX.af-1';
+import GAUDI_MIX_af_2 from './more/GAUDI_MIX.af-2';
+import GAUDI_MIX_af_3 from './more/GAUDI_MIX.af-3';
+import GAUDI_MIX_rvgd_1 from './more/GAUDI_MIX.rvgd-1';
+import GAUDI_MIX_rvgd_2 from './more/GAUDI_MIX.rvgd-2';
+import GAUDI_MIX_rvgd_3 from './more/GAUDI_MIX.rvgd-3';
 
 /**
  * Gaudi-Mix – das Hauptspiel (Piccolo-artig, nur besser).
@@ -553,4 +559,10 @@ export const GAUDI_MIX: MixCard[] = [
   F(4, "Alle, die schon mal Sex hatten, ohne den Namen des Gegenübers zu kennen, nehmen {s:3}."),
   F(4, "Ich hatte noch nie Sex in der Dusche oder Badewanne. Wer schon, nimmt {s:2}."),
   F(4, "Ich hatte noch nie Sex auf einer Skihütte. Wer schon, nimmt {s:3} – Après-Ski deluxe."),
+  ...GAUDI_MIX_af_1,
+  ...GAUDI_MIX_af_2,
+  ...GAUDI_MIX_af_3,
+  ...GAUDI_MIX_rvgd_1,
+  ...GAUDI_MIX_rvgd_2,
+  ...GAUDI_MIX_rvgd_3,
 ];

@@ -1,4 +1,12 @@
 import type { Prompt } from './types';
+import ANTWORT_PROMPTS_x_1 from './more/ANTWORT_PROMPTS.x-1';
+import ANTWORT_PROMPTS_x_2 from './more/ANTWORT_PROMPTS.x-2';
+import ANTWORT_PROMPTS_x_3 from './more/ANTWORT_PROMPTS.x-3';
+import ANTWORT_PROMPTS_x_4 from './more/ANTWORT_PROMPTS.x-4';
+import ANTWORT_PROMPTS_x_5 from './more/ANTWORT_PROMPTS.x-5';
+import ANTWORT_PROMPTS_x_6 from './more/ANTWORT_PROMPTS.x-6';
+import ANTWORT_PROMPTS_x_7 from './more/ANTWORT_PROMPTS.x-7';
+import ANTWORT_PROMPTS_x_8 from './more/ANTWORT_PROMPTS.x-8';
 
 export const ANTWORT_PROMPTS: Prompt[] = [
   // ───────────── Stufe 1: Harmlos ─────────────
@@ -316,4 +324,12 @@ export const ANTWORT_PROMPTS: Prompt[] = [
   { t: 'Die unsexyste Art, jemanden ins Bett zu locken: ___', l: 4 },
   { t: 'Der ehrlichste Name für ein Kondom in Übergröße: ___', l: 4 },
   { t: 'Das beste Vorspiel laut einem Wiener Grantler: ___', l: 4 },
+  ...ANTWORT_PROMPTS_x_1,
+  ...ANTWORT_PROMPTS_x_2,
+  ...ANTWORT_PROMPTS_x_3,
+  ...ANTWORT_PROMPTS_x_4,
+  ...ANTWORT_PROMPTS_x_5,
+  ...ANTWORT_PROMPTS_x_6,
+  ...ANTWORT_PROMPTS_x_7,
+  ...ANTWORT_PROMPTS_x_8,
 ];

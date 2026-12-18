@@ -1,4 +1,8 @@
 import type { Choice } from './types';
+import ENTWEDER_ODER_x_1 from './more/ENTWEDER_ODER.x-1';
+import ENTWEDER_ODER_x_2 from './more/ENTWEDER_ODER.x-2';
+import ENTWEDER_ODER_x_3 from './more/ENTWEDER_ODER.x-3';
+import ENTWEDER_ODER_x_4 from './more/ENTWEDER_ODER.x-4';
 
 /** "Würdest du eher a oder b?" – a und b sind nur die Optionen, klein beginnend, ohne Fragezeichen. */
 export const ENTWEDER_ODER: Choice[] = [
@@ -311,4 +315,8 @@ export const ENTWEDER_ODER: Choice[] = [
   { a: 'nur noch Küsse bekommen, die nach Leberkäse schmecken', b: 'nur noch Küsse bekommen, die nach Zirbenschnaps schmecken', l: 4 },
   { a: 'ein Kamasutra-Buch auswendig lernen', b: 'ein Kamasutra-Buch selbst schreiben', l: 4 },
   { a: 'einen Strip zu „Fürstenfeld“ hinlegen', b: 'einen Strip zum Donauwalzer hinlegen', l: 4 },
+  ...ENTWEDER_ODER_x_1,
+  ...ENTWEDER_ODER_x_2,
+  ...ENTWEDER_ODER_x_3,
+  ...ENTWEDER_ODER_x_4,
 ];

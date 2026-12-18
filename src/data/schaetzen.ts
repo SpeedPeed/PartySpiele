@@ -1,4 +1,8 @@
 import type { EstimateQuestion } from './types';
+import SCHAETZFRAGEN_x_1 from './more/SCHAETZFRAGEN.x-1';
+import SCHAETZFRAGEN_x_2 from './more/SCHAETZFRAGEN.x-2';
+import SCHAETZFRAGEN_x_3 from './more/SCHAETZFRAGEN.x-3';
+import SCHAETZFRAGEN_x_4 from './more/SCHAETZFRAGEN.x-4';
 
 export const SCHAETZFRAGEN: EstimateQuestion[] = [
   // Österreich
@@ -193,4 +197,8 @@ export const SCHAETZFRAGEN: EstimateQuestion[] = [
   { q: 'Wie viele Minuten hat ein Jahr (kein Schaltjahr)?', a: 525600, unit: 'Minuten' },
   { q: 'Wie viele Flächen hat ein Ikosaeder (der 20er-Würfel aus Rollenspielen)?', a: 20, unit: 'Flächen' },
   { q: 'Wie viele Karten hat ein Schnapsen-Blatt?', a: 20, unit: 'Karten' },
+  ...SCHAETZFRAGEN_x_1,
+  ...SCHAETZFRAGEN_x_2,
+  ...SCHAETZFRAGEN_x_3,
+  ...SCHAETZFRAGEN_x_4,
 ];
