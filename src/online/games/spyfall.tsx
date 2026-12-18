@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, Confetti, Modal, Panel, Seg } from '../../components/ui';
 import { SPYFALL } from '../../data/spyfall';
-import { pick, rand, shuffle } from '../../lib/random';
+import { drawN, pick, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, VoteGrid, WaitingFor } from '../kit';
 import type { Member, OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
@@ -67,7 +67,7 @@ const presentIds = (ctx: OnlineCtx) => new Set(ctx.players.map((p) => p.id));
 function startRound(s: S, ctx: OnlineCtx): S {
   const ids = ctx.players.map((p) => p.id);
   if (ids.length < 3) return s;
-  const loc = rand(SPYFALL.length);
+  const loc = SPYFALL.indexOf(drawN('online-spyfall', SPYFALL, 1)[0]);
   const spy = pick(ids);
   const pool = shuffle(SPYFALL[loc].rollen);
   const roles: Record<string, string> = {};

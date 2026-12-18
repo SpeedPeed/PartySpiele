@@ -4,7 +4,7 @@ import { STORY_STARTS } from '../data/neueSpiele';
 import { useCountdown, useDeck } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
-import { pick } from '../lib/random';
+import { drawN } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import { Button, PlayerChip, PromptCard, TimerBar } from '../components/ui';
 import './mixSpiele.css';
@@ -20,7 +20,7 @@ export default function GeschichtenKette() {
   const drawWord = useDeck('geschichtenKette', WORDS);
   const { players, settings, addStat } = useStore();
   const [idx, setIdx] = useState(0);
-  const [start, setStart] = useState(() => pick(STORY_STARTS));
+  const [start, setStart] = useState(() => drawN('story-start', STORY_STARTS, 1)[0]);
   const [chain, setChain] = useState(0);
   const [word, setWord] = useState('');
   const [phase, setPhase] = useState<Phase>('ready');
@@ -52,7 +52,7 @@ export default function GeschichtenKette() {
   };
 
   const restart = () => {
-    setStart(pick(STORY_STARTS));
+    setStart(drawN('story-start', STORY_STARTS, 1)[0]);
     setChain(0);
     setIdx((i) => i + 1);
     setPhase('ready');

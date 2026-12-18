@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Button, Panel } from '../../components/ui';
 import { ACTIVITY_WORDS } from '../../data/activity';
-import { shuffle } from '../../lib/random';
+import { drawN, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, useSecondsLeft } from '../kit';
 import type { Member, OnlineCtx, OnlineGameDef, OnlineViewProps, Stream } from '../types';
@@ -60,7 +60,7 @@ function nextTurn(s: S, ctx: OnlineCtx): S {
     pool = WORDS;
     used = [];
   }
-  const choices = shuffle(pool).slice(0, 2);
+  const choices = drawN('online-montagsmaler', pool, 2);
   return {
     ...s,
     phase: 'choose',

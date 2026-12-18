@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Button, Panel, PromptCard, Toggle } from '../../components/ui';
 import { ICH_HAB_NOCH_NIE } from '../../data/ichHabNochNie';
-import { pick } from '../../lib/random';
+import { drawN } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, WaitingFor, filterLevels, present } from '../kit';
 import type { OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
@@ -40,7 +40,7 @@ function newQuestion(s: S, ctx: OnlineCtx): { question: string; used: string[] }
     fresh = pool;
     used = [];
   }
-  const question = pick(fresh).t;
+  const question = drawN('online-beichte', fresh, 1)[0].t;
   return { question, used: [...used, question] };
 }
 

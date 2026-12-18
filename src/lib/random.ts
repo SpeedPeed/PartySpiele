@@ -28,39 +28,69 @@ export function uid(): string {
 }
 
 /**
- * Deck that hands out items without repetition until every item was drawn once,
- * then reshuffles. Decks are cached by key so leaving and re-entering a game
- * continues where it stopped.
+ * Deck that hands out items without repetition until every item was drawn once.
+ * Drawn items are remembered per key in localStorage (as short hashes), so a reload,
+ * a level change or re-entering a game does not bring old cards back.
  */
 export class Deck<T> {
-  private queue: T[] = [];
-  constructor(private items: readonly T[]) {}
-
-  setItems(items: readonly T[]) {
-    if (items !== this.items) {
-      this.items = items;
-      this.queue = [];
-    }
+  private hashes: string[];
+  private seen: Set<string>;
+  constructor(
+    private key: string,
+    private items: readonly T[],
+  ) {
+    this.hashes = items.map((x) => hash(JSON.stringify(x)));
+    this.seen = new Set(load(key));
   }
 
   draw(): T | undefined {
     if (this.items.length === 0) return undefined;
-    if (this.queue.length === 0) this.queue = shuffle(this.items);
-    return this.queue.pop();
-  }
-
-  get remaining() {
-    return this.queue.length;
+    let free = this.hashes.flatMap((h, i) => (this.seen.has(h) ? [] : [i]));
+    if (!free.length) {
+      for (const h of this.hashes) this.seen.delete(h);
+      free = this.hashes.map((_, i) => i);
+    }
+    const i = pick(free);
+    this.seen.add(this.hashes[i]);
+    save(this.key, this.seen);
+    return this.items[i];
   }
 }
 
-const decks = new Map<string, { sig: string; deck: Deck<unknown> }>();
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+function load(key: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem('deck:' + key) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
+function save(key: string, seen: Set<string>) {
+  try {
+    localStorage.setItem('deck:' + key, JSON.stringify([...seen]));
+  } catch {
+    /* storage full or blocked: deck still works for this session */
+  }
+}
+
+const decks = new Map<string, { items: readonly unknown[]; deck: Deck<unknown> }>();
 
 export function getDeck<T>(key: string, items: readonly T[]): Deck<T> {
-  const sig = items.length + ':' + JSON.stringify(items[0] ?? '') + JSON.stringify(items[items.length - 1] ?? '');
   const cached = decks.get(key);
-  if (cached && cached.sig === sig) return cached.deck as Deck<T>;
-  const deck = new Deck(items);
-  decks.set(key, { sig, deck: deck as Deck<unknown> });
+  if (cached && cached.items === items) return cached.deck as Deck<T>;
+  const deck = new Deck(key, items);
+  decks.set(key, { items, deck: deck as Deck<unknown> });
   return deck;
+}
+
+/** Draw n items from the persistent no-repeat deck for key. */
+export function drawN<T>(key: string, items: readonly T[], n: number): T[] {
+  const d = getDeck(key, items);
+  return Array.from({ length: Math.min(n, items.length) }, () => d.draw() as T);
 }

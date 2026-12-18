@@ -1,6 +1,6 @@
 import { PromptCard } from '../../components/ui';
 import { WER_WUERDE_EHER } from '../../data/werWuerdeEher';
-import { pick } from '../../lib/random';
+import { drawN } from '../../lib/random';
 import { BigTitle, HostButton, MemberChip, Scoreboard, VoteGrid, WaitingFor, filterLevels, present } from '../kit';
 import type { OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
 
@@ -15,7 +15,7 @@ interface S {
 type A = { type: 'vote'; target: string } | { type: 'next' };
 
 function newQuestion(ctx: OnlineCtx): string {
-  return pick(filterLevels(WER_WUERDE_EHER, ctx.levels)).t;
+  return drawN('online-abstimmung', filterLevels(WER_WUERDE_EHER, ctx.levels), 1)[0].t;
 }
 
 function View({ state, me, isHost, players, send, fill }: OnlineViewProps<S, A>) {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Panel } from '../../components/ui';
 import { SCHAETZFRAGEN } from '../../data/schaetzen';
 import type { EstimateQuestion } from '../../data/types';
-import { shuffle } from '../../lib/random';
+import { drawN } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, Scoreboard, TextAnswer, WaitingFor } from '../kit';
 import type { OnlineGameDef, OnlineViewProps } from '../types';
@@ -197,7 +197,7 @@ export const schaetzen: OnlineGameDef<S, A> = {
       case 'start': {
         if (s.phase !== 'setup') return s;
         const rounds = a.rounds === 12 ? 12 : 8;
-        const qs = shuffle(SCHAETZFRAGEN).slice(0, rounds);
+        const qs = drawN('online-schaetzen', SCHAETZFRAGEN, rounds);
         if (!qs.length) return s;
         return ask({ ...s, rounds, qs, scores: {} }, 0, ctx.now);
       }

@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { Panel } from '../../components/ui';
 import { QUIZ } from '../../data/quiz';
 import type { QuizQuestion } from '../../data/types';
-import { shuffle } from '../../lib/random';
+import { drawN } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { Countdown, HostButton, MemberChip, Scoreboard, WaitingFor } from '../kit';
 import type { OnlineGameDef, OnlineViewProps } from '../types';
@@ -223,7 +223,7 @@ export const quiz: OnlineGameDef<S, A> = {
         const count = [10, 15, 20].includes(a.count) ? a.count : 10;
         const cat = CATS.includes(a.cat) ? a.cat : ALL;
         const pool = cat === ALL ? QUIZ : QUIZ.filter((q) => q.cat === cat);
-        const qs = shuffle(pool).slice(0, count);
+        const qs = drawN('online-quiz-' + cat, pool, count);
         if (!qs.length) return s;
         return ask({ ...s, count, cat, qs, scores: {} }, 0, ctx.now);
       }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, Confetti, Panel, Seg, Toggle } from '../../components/ui';
 import { UNDERCOVER } from '../../data/undercover';
-import { pick, shuffle } from '../../lib/random';
+import { drawN, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, useSecondsLeft, HostButton, MemberChip, Scoreboard, TextAnswer, VoteGrid, WaitingFor } from '../kit';
 import type { Member, OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
@@ -125,7 +125,7 @@ function startGame(s: S, ctx: OnlineCtx): S {
   });
   const info: Record<string, Info> = {};
   for (const p of ctx.players) info[p.id] = { name: p.name, avatar: p.avatar, color: p.color };
-  const pair = pick(UNDERCOVER);
+  const pair = drawN('online-undercover', UNDERCOVER, 1)[0];
   const swap = Math.random() < 0.5;
   const next: S = {
     ...s,

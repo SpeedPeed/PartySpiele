@@ -3,7 +3,7 @@ import { ANKLAGEN, URTEILE } from '../data/neueSpiele';
 import { useCountdown, useDeck, useFill, usePrompts } from '../lib/hooks';
 import { useStore, type Player } from '../lib/store';
 import { sips } from '../lib/format';
-import { pick, shuffle } from '../lib/random';
+import { drawN, shuffle } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import './mixSpiele.css';
 import { Button, PlayerChip, PromptCard, TimerBar } from '../components/ui';
@@ -60,7 +60,7 @@ export default function Gericht() {
   const verdict = (guilty: boolean) => {
     timer.stop();
     if (guilty) {
-      const s = fill(pick(URTEILE), cast.accused, { p: cast.accused, p2: cast.klaeger });
+      const s = fill(drawN('gericht-urteil', URTEILE, 1)[0], cast.accused, { p: cast.accused, p2: cast.klaeger });
       setSentence(s.text);
       sfx.boom();
       buzz([100, 50, 200]);

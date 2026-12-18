@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Panel, PromptCard } from '../../components/ui';
 import { ANTWORT_PROMPTS } from '../../data/quiplash';
-import { shuffle } from '../../lib/random';
+import { drawN, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, TextAnswer, WaitingFor, filterLevels, present } from '../kit';
 import type { OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
@@ -37,7 +37,7 @@ function startRound(s: S, ctx: OnlineCtx, round: number): S {
     fresh = pool;
     used = [];
   }
-  const raw = fresh.length ? fresh[Math.floor(Math.random() * fresh.length)].t : 'Das Schlimmste, was man bei einer Party sagen kann: ___';
+  const raw = fresh.length ? drawN('online-antworten', fresh, 1)[0].t : 'Das Schlimmste, was man bei einer Party sagen kann: ___';
   return {
     ...s,
     phase: 'write',

@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { Panel } from '../../components/ui';
 import { BLUFF } from '../../data/bluff';
 import type { BluffFact } from '../../data/types';
-import { shuffle } from '../../lib/random';
+import { drawN, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, TextAnswer, WaitingFor } from '../kit';
 import type { OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
@@ -304,7 +304,7 @@ export const bluff: OnlineGameDef<S, A> = {
       case 'start': {
         if (s.phase !== 'setup') return s;
         const rounds = a.rounds === 7 ? 7 : 5;
-        const qs = shuffle(BLUFF).slice(0, rounds);
+        const qs = drawN('online-bluff', BLUFF, rounds);
         if (!qs.length) return s;
         return startRound({ ...s, rounds: qs.length, qs, scores: {} }, ctx, 1);
       }
