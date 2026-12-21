@@ -1,5 +1,9 @@
 import type { Prompt } from './types';
 import HEISSER_STUHL_x_1 from './more/HEISSER_STUHL.x-1';
+import HEISSER_STUHL_y_1 from './more/HEISSER_STUHL.y-1';
+import HEISSER_STUHL_y_2 from './more/HEISSER_STUHL.y-2';
+import HEISSER_STUHL_y_3 from './more/HEISSER_STUHL.y-3';
+import HEISSER_STUHL_y_4 from './more/HEISSER_STUHL.y-4';
 
 export const HEISSER_STUHL: Prompt[] = [
   { t: 'Was war dein erster Eindruck von jeder Person hier?', l: 1 },
@@ -159,4 +163,8 @@ export const HEISSER_STUHL: Prompt[] = [
   { t: 'Sex am ersten Date – ja oder nein?', l: 4 },
   { t: 'Welcher Promi taucht in deinen Fantasien auf?', l: 4 },
   ...HEISSER_STUHL_x_1,
+  ...HEISSER_STUHL_y_1,
+  ...HEISSER_STUHL_y_2,
+  ...HEISSER_STUHL_y_3,
+  ...HEISSER_STUHL_y_4,
 ];

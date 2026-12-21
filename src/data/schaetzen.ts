@@ -3,6 +3,9 @@ import SCHAETZFRAGEN_x_1 from './more/SCHAETZFRAGEN.x-1';
 import SCHAETZFRAGEN_x_2 from './more/SCHAETZFRAGEN.x-2';
 import SCHAETZFRAGEN_x_3 from './more/SCHAETZFRAGEN.x-3';
 import SCHAETZFRAGEN_x_4 from './more/SCHAETZFRAGEN.x-4';
+import SCHAETZFRAGEN_y_1 from './more/SCHAETZFRAGEN.y-1';
+import SCHAETZFRAGEN_y_2 from './more/SCHAETZFRAGEN.y-2';
+import SCHAETZFRAGEN_y_3 from './more/SCHAETZFRAGEN.y-3';
 
 export const SCHAETZFRAGEN: EstimateQuestion[] = [
   // Österreich
@@ -201,4 +204,7 @@ export const SCHAETZFRAGEN: EstimateQuestion[] = [
   ...SCHAETZFRAGEN_x_2,
   ...SCHAETZFRAGEN_x_3,
   ...SCHAETZFRAGEN_x_4,
+  ...SCHAETZFRAGEN_y_1,
+  ...SCHAETZFRAGEN_y_2,
+  ...SCHAETZFRAGEN_y_3,
 ];
