@@ -1,4 +1,18 @@
 import type { Prompt } from './types';
+import ICH_HAB_NOCH_NIE_a_1 from './more/ICH_HAB_NOCH_NIE.a-1';
+import ICH_HAB_NOCH_NIE_a_2 from './more/ICH_HAB_NOCH_NIE.a-2';
+import ICH_HAB_NOCH_NIE_a_3 from './more/ICH_HAB_NOCH_NIE.a-3';
+import ICH_HAB_NOCH_NIE_a_4 from './more/ICH_HAB_NOCH_NIE.a-4';
+import ICH_HAB_NOCH_NIE_a_5 from './more/ICH_HAB_NOCH_NIE.a-5';
+import ICH_HAB_NOCH_NIE_a_6 from './more/ICH_HAB_NOCH_NIE.a-6';
+import ICH_HAB_NOCH_NIE_a_7 from './more/ICH_HAB_NOCH_NIE.a-7';
+import ICH_HAB_NOCH_NIE_a_8 from './more/ICH_HAB_NOCH_NIE.a-8';
+import ICH_HAB_NOCH_NIE_b_1 from './more/ICH_HAB_NOCH_NIE.b-1';
+import ICH_HAB_NOCH_NIE_b_2 from './more/ICH_HAB_NOCH_NIE.b-2';
+import ICH_HAB_NOCH_NIE_b_3 from './more/ICH_HAB_NOCH_NIE.b-3';
+import ICH_HAB_NOCH_NIE_b_4 from './more/ICH_HAB_NOCH_NIE.b-4';
+import ICH_HAB_NOCH_NIE_b_5 from './more/ICH_HAB_NOCH_NIE.b-5';
+import ICH_HAB_NOCH_NIE_b_6 from './more/ICH_HAB_NOCH_NIE.b-6';
 
 /** "Ich hab noch nie ..." – nur der Satzteil danach, klein beginnend, ohne Punkt. */
 export const ICH_HAB_NOCH_NIE: Prompt[] = [
@@ -416,4 +430,18 @@ export const ICH_HAB_NOCH_NIE: Prompt[] = [
   { t: 'nackt Ski gefahren oder gerodelt', l: 4 },
 
   // ---------- Ende ----------
+  ...ICH_HAB_NOCH_NIE_a_1,
+  ...ICH_HAB_NOCH_NIE_a_2,
+  ...ICH_HAB_NOCH_NIE_a_3,
+  ...ICH_HAB_NOCH_NIE_a_4,
+  ...ICH_HAB_NOCH_NIE_a_5,
+  ...ICH_HAB_NOCH_NIE_a_6,
+  ...ICH_HAB_NOCH_NIE_a_7,
+  ...ICH_HAB_NOCH_NIE_a_8,
+  ...ICH_HAB_NOCH_NIE_b_1,
+  ...ICH_HAB_NOCH_NIE_b_2,
+  ...ICH_HAB_NOCH_NIE_b_3,
+  ...ICH_HAB_NOCH_NIE_b_4,
+  ...ICH_HAB_NOCH_NIE_b_5,
+  ...ICH_HAB_NOCH_NIE_b_6,
 ];

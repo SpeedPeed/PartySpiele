@@ -1,4 +1,19 @@
 import type { TabuCard } from './types';
+import TABU_a_1 from './more/TABU.a-1';
+import TABU_a_2 from './more/TABU.a-2';
+import TABU_a_3 from './more/TABU.a-3';
+import TABU_a_4 from './more/TABU.a-4';
+import TABU_a_5 from './more/TABU.a-5';
+import TABU_a_6 from './more/TABU.a-6';
+import TABU_a_7 from './more/TABU.a-7';
+import TABU_a_8 from './more/TABU.a-8';
+import TABU_b_1 from './more/TABU.b-1';
+import TABU_b_2 from './more/TABU.b-2';
+import TABU_b_3 from './more/TABU.b-3';
+import TABU_b_4 from './more/TABU.b-4';
+import TABU_b_5 from './more/TABU.b-5';
+import TABU_b_6 from './more/TABU.b-6';
+import TABU_b_7 from './more/TABU.b-7';
 
 export const TABU: TabuCard[] = [
   { w: 'Zahnbürste', f: ['Zähne', 'putzen', 'Zahnpasta', 'Badezimmer', 'Borsten'] },
@@ -427,4 +442,19 @@ export const TABU: TabuCard[] = [
   { w: 'Nachbar', f: ['nebenan', 'wohnen', 'Haus', 'Tür', 'Wohnung'] },
   { w: 'Hausmeister', f: ['Haus', 'reparieren', 'Gebäude', 'Hausbesorger', 'Schlüssel'] },
   { w: 'Wohngemeinschaft', f: ['WG', 'Mitbewohner', 'teilen', 'Wohnung', 'Studenten'] },
+  ...TABU_a_1,
+  ...TABU_a_2,
+  ...TABU_a_3,
+  ...TABU_a_4,
+  ...TABU_a_5,
+  ...TABU_a_6,
+  ...TABU_a_7,
+  ...TABU_a_8,
+  ...TABU_b_1,
+  ...TABU_b_2,
+  ...TABU_b_3,
+  ...TABU_b_4,
+  ...TABU_b_5,
+  ...TABU_b_6,
+  ...TABU_b_7,
 ];
