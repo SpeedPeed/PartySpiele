@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Confetti, PlayerChip, PlayerPicker, Seg } from '../components/ui';
 import { sips } from '../lib/format';
+import { useTurn } from '../lib/hooks';
+import { useBusy } from '../lib/pause';
 import { pick } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
@@ -58,7 +60,7 @@ type Phase = 'start' | 'tipp' | 'info' | 'test' | 'result';
 
 export default function Promille() {
   const { players, settings, addStat } = useStore();
-  const [who, setWho] = useState(players[0].id);
+  const turn = useTurn();
   const [mode, setMode] = useState<'kurz' | 'voll'>('kurz');
   const [phase, setPhase] = useState<Phase>('start');
   const [step, setStep] = useState(0);
@@ -68,7 +70,8 @@ export default function Promille() {
   const [spruch, setSpruch] = useState('');
   const [party, setParty] = useState(0);
 
-  const p = players.find((x) => x.id === who) ?? players[0];
+  const p = turn.current ?? players[0];
+  useBusy(phase === 'test');
   const tests = mode === 'voll' ? DISZIPLINEN : DISZIPLINEN.filter((d) => KURZ.includes(d.id));
   const test = tests[step];
   const mine = history[p.id] ?? [];
@@ -105,8 +108,8 @@ export default function Promille() {
   };
 
   const ranking = players
-    .map((x) => ({ x, e: history[x.id]?.at(-1) }))
-    .filter((r): r is { x: (typeof players)[number]; e: Entry } => !!r.e)
+    .map((x) => ({ x, e: history[x.id]?.at(-1), erst: history[x.id]?.[0] }))
+    .filter((r): r is { x: (typeof players)[number]; e: Entry; erst: Entry } => !!r.e)
     .sort((a, b) => b.e.v - a.e.v);
 
   return (
@@ -115,7 +118,7 @@ export default function Promille() {
       {phase === 'start' && (
         <>
           <h2 className="center">Wer muss pusten?</h2>
-          <PlayerPicker selected={[p.id]} onToggle={setWho} />
+          <PlayerPicker selected={[p.id]} onToggle={turn.set} />
           <Seg
             options={[
               { value: 'kurz', label: 'Kurz (3 Tests)' },
@@ -130,15 +133,23 @@ export default function Promille() {
           {ranking.length > 0 && (
             <>
               <h2 className="center">Pegelstand der Runde</h2>
-              {ranking.map(({ x, e }) => (
+              {ranking.map(({ x, e, erst }) => (
                 <div key={x.id} className="row between">
                   <PlayerChip player={x} />
                   <span>
                     <span className="muted small">{clock(e.t)} Uhr </span>
                     <b style={{ color: 'var(--yellow)' }}>{fmt(e.v)}</b>
+                    {e.t > erst.t && (
+                      <span className="small">
+                        {' '}
+                        {e.v < erst.v ? '−' : '+'}
+                        {dist(e.v, erst.v).toFixed(1).replace('.', ',')}
+                      </span>
+                    )}
                   </span>
                 </div>
               ))}
+              {ranking.length > 1 && <div className="ok-notice">💧 {ranking[0].x.name} führt und trinkt ein Glas Wasser.</div>}
             </>
           )}
         </>
@@ -221,7 +232,7 @@ export default function Promille() {
             block
             color="green"
             onClick={() => {
-              setWho(players[(players.indexOf(p) + 1) % players.length].id);
+              turn.next();
               setPhase('start');
             }}
           >

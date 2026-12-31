@@ -10,6 +10,17 @@ export interface Player {
   color: string;
   /** Spielt alkoholfrei – Schlucke werden für diese Person als Strafpunkte gezählt. */
   noAlcohol: boolean;
+  /** Macht Pause oder ist heimgegangen: spielt nicht mit, bleibt aber in der Rangliste. */
+  away?: boolean;
+}
+
+/** Eine Buchung in der Statistik. Buchungen aus demselben Tipp haben dieselbe Gruppe g. */
+export interface Booking {
+  id: string;
+  key: StatKey;
+  n: number;
+  t: number;
+  g: number;
 }
 
 export interface Settings {
@@ -77,10 +88,32 @@ interface Persisted {
   players: Player[];
   settings: Settings;
   stats: Record<string, PlayerStats>;
+  log: Booking[];
+  /** Verbrauchte Joker pro Person. */
+  jokers: Record<string, number>;
   custom: Partial<Record<CustomKey, Prompt[]>>;
 }
 
 const KEY = 'gaudi-games-v1';
+
+/** Joker pro Person und Abend: Karte tauschen ohne Strafe. */
+export const JOKERS = 2;
+
+/** Gleiche Namen wären in Aufgaben nicht zu unterscheiden: „Max“ wird zu „Max 2“. */
+function uniqueName(name: string, others: Player[]): string {
+  const taken = new Set(others.map((p) => p.name.toLowerCase()));
+  let out = name.trim();
+  for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${name.trim()} ${i}`;
+  return out;
+}
+
+/** Macht die letzte Buchungsgruppe rückgängig. */
+export function undoLast(stats: Record<string, PlayerStats>, log: Booking[]) {
+  const g = log[log.length - 1]?.g;
+  const next = { ...stats };
+  for (const b of log) if (b.g === g) next[b.id] = { ...statsOf(next, b.id), [b.key]: statsOf(next, b.id)[b.key] - b.n };
+  return { stats: next, log: log.filter((b) => b.g !== g) };
+}
 
 function load(): Persisted {
   try {
@@ -91,16 +124,24 @@ function load(): Persisted {
         players: p.players ?? [],
         settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) },
         stats: p.stats ?? {},
+        log: p.log ?? [],
+        jokers: p.jokers ?? {},
         custom: p.custom ?? {},
       };
     }
   } catch {
     /* ignore broken storage */
   }
-  return { players: [], settings: DEFAULT_SETTINGS, stats: {}, custom: {} };
+  return { players: [], settings: DEFAULT_SETTINGS, stats: {}, log: [], jokers: {}, custom: {} };
 }
 
 interface Store extends Persisted {
+  /** Alle eingetragenen Personen; `players` enthält nur die, die gerade mitspielen. */
+  allPlayers: Player[];
+  /** Einstellung ohne die Automatik „alle alkoholfrei = Strafpunkte“. */
+  drinkSetting: boolean;
+  undoStat(): void;
+  spendJoker(playerId: string): void;
   addPlayer(name: string): void;
   updatePlayer(id: string, patch: Partial<Player>): void;
   removePlayer(id: string): void;
@@ -136,12 +177,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const used = new Set(d.players.map((p) => p.avatar));
       const avatar = AVATARS.find((a) => !used.has(a)) ?? AVATARS[d.players.length % AVATARS.length];
       const color = COLORS[d.players.length % COLORS.length];
-      return { ...d, players: [...d.players, { id: uid(), name: name.trim(), avatar, color, noAlcohol: false }] };
+      return { ...d, players: [...d.players, { id: uid(), name: uniqueName(name, d.players), avatar, color, noAlcohol: false }] };
     });
   }, []);
 
   const updatePlayer = useCallback((id: string, patch: Partial<Player>) => {
-    setData((d) => ({ ...d, players: d.players.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+    setData((d) => ({
+      ...d,
+      players: d.players.map((p) => (p.id === id ? { ...p, ...patch, ...(patch.name && { name: uniqueName(patch.name, d.players.filter((x) => x.id !== id)) }) } : p)),
+    }));
   }, []);
 
   const removePlayer = useCallback((id: string) => {
@@ -164,13 +208,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addStat = useCallback((playerId: string, key: StatKey, n = 1) => {
+    const t = Date.now();
     setData((d) => {
-      const cur = d.stats[playerId] ?? EMPTY_STATS;
-      return { ...d, stats: { ...d.stats, [playerId]: { ...cur, [key]: cur[key] + n } } };
+      const cur = statsOf(d.stats, playerId);
+      const diff = Math.max(-cur[key], n);
+      if (!diff) return d;
+      const last = d.log[d.log.length - 1];
+      // Buchungen aus einem Tipp gehören zusammen und werden gemeinsam rückgängig gemacht.
+      const g = last && t - last.t < 60 ? last.g : (last?.g ?? 0) + 1;
+      return { ...d, stats: { ...d.stats, [playerId]: { ...cur, [key]: cur[key] + diff } }, log: [...d.log.slice(-299), { id: playerId, key, n: diff, t, g }] };
     });
   }, []);
 
-  const resetStats = useCallback(() => setData((d) => ({ ...d, stats: {} })), []);
+  const undoStat = useCallback(() => setData((d) => (d.log.length ? { ...d, ...undoLast(d.stats, d.log) } : d)), []);
+
+  const spendJoker = useCallback((id: string) => setData((d) => ({ ...d, jokers: { ...d.jokers, [id]: (d.jokers[id] ?? 0) + 1 } })), []);
+
+  const resetStats = useCallback(() => setData((d) => ({ ...d, stats: {}, log: [], jokers: {} })), []);
 
   const addCustom = useCallback((key: CustomKey, p: Prompt) => {
     setData((d) => ({ ...d, custom: { ...d.custom, [key]: [...(d.custom[key] ?? []), p] } }));
@@ -180,9 +234,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((d) => ({ ...d, custom: { ...d.custom, [key]: (d.custom[key] ?? []).filter((_, i) => i !== index) } }));
   }, []);
 
+  const active = useMemo(() => data.players.filter((p) => !p.away), [data.players]);
+  const drinkMode = data.settings.drinkMode && !(active.length > 0 && active.every((p) => p.noAlcohol));
+
   const value = useMemo<Store>(
-    () => ({ ...data, addPlayer, updatePlayer, removePlayer, movePlayer, setSettings, addStat, resetStats, addCustom, removeCustom }),
-    [data, addPlayer, updatePlayer, removePlayer, movePlayer, setSettings, addStat, resetStats, addCustom, removeCustom],
+    () => ({ ...data, players: active, allPlayers: data.players, settings: { ...data.settings, drinkMode }, drinkSetting: data.settings.drinkMode, undoStat, spendJoker, addPlayer, updatePlayer, removePlayer, movePlayer, setSettings, addStat, resetStats, addCustom, removeCustom }),
+    [data, active, drinkMode, undoStat, spendJoker, addPlayer, updatePlayer, removePlayer, movePlayer, setSettings, addStat, resetStats, addCustom, removeCustom],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

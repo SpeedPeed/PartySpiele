@@ -1,11 +1,16 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { ZAHL_FRAGEN, type ZahlFrage } from '../data/neueSpiele';
-import { useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useDeck, useFill, usePrompts, useTurn } from '../lib/hooks';
 import { useStore } from '../lib/store';
+import { useBusy } from '../lib/pause';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
+import { WhoDrinks } from '../components/RoundSheet';
 import './mixSpiele.css';
 import { Button, Confetti, PassPhone, PlayerChip, PromptCard } from '../components/ui';
+
+/** Negative Zahlen ergeben bei keiner der Fragen Sinn. */
+const valid = (s: string | undefined) => !!s?.trim() && Number(s) >= 0;
 
 type Phase = 'pass' | 'secret' | 'guess' | 'reveal';
 
@@ -16,14 +21,16 @@ export default function KennstDuMich() {
   const fill = useFill();
   const { players, settings, addStat } = useStore();
 
-  const [idx, setIdx] = useState(0);
+  const turn = useTurn();
   const [phase, setPhase] = useState<Phase>('pass');
   const [q, setQ] = useState<(ZahlFrage & { text: string }) | null>(null);
   const [answer, setAnswer] = useState('');
   const [guesses, setGuesses] = useState<Record<string, string>>({});
+  // Nur der Tipp, der gerade eingegeben wird, ist lesbar – sonst wird nachgeplappert.
+  const [focus, setFocus] = useState('');
   const [party, setParty] = useState(0);
 
-  const star = players[idx % players.length];
+  const star = turn.current!;
   const others = players.filter((p) => p.id !== star.id);
   const truth = Number(answer);
 
@@ -36,12 +43,14 @@ export default function KennstDuMich() {
     sfx.card();
   };
 
+  useBusy(phase === 'secret');
+
   if (phase === 'pass') return <PassPhone to={`${star.avatar} ${star.name}`} onReady={ready} hint="Gib heimlich die ehrliche Antwort ein. 🔮" />;
   if (!q) return <p className="center muted">Keine Fragen für diese Stufen.</p>;
 
   // Abstand jeder gültigen Schätzung zur Wahrheit
   const scored = others
-    .filter((p) => guesses[p.id]?.trim())
+    .filter((p) => valid(guesses[p.id]))
     .map((p) => ({ p, diff: Math.abs(Number(guesses[p.id]) - truth) }))
     .sort((a, b) => a.diff - b.diff);
   const worst = scored.length ? scored[scored.length - 1].diff : 0;
@@ -55,11 +64,11 @@ export default function KennstDuMich() {
       buzz([60, 40, 120]);
       if (best === 0) setParty((n) => n + 1);
     }, 800);
-    for (const s of scored) if (s.diff === worst && worst > best) addStat(s.p.id, 'sips', 2);
+    for (const s of scored) if (s.diff === worst && worst > 0 && (worst > best || scored.length > 1)) addStat(s.p.id, 'sips', worst > best ? 2 : 1);
   };
 
   const next = () => {
-    setIdx((i) => i + 1);
+    turn.next();
     setPhase('pass');
     sfx.whoosh();
   };
@@ -71,9 +80,12 @@ export default function KennstDuMich() {
 
       {phase === 'secret' && (
         <>
-          <input className="input pixel center" inputMode="decimal" type="number" placeholder="Deine Antwort" value={answer} onChange={(e) => setAnswer(e.target.value)} autoFocus />
+          <input className="input pixel center" inputMode="decimal" type="number" min={0} placeholder="Deine Antwort" value={answer} onChange={(e) => setAnswer(e.target.value)} autoFocus />
           {q.b && <p className="muted small center">📱 Das kannst du nachher beweisen – also schön ehrlich!</p>}
-          <Button big block color="green" disabled={answer.trim() === '' || Number.isNaN(truth)} onClick={() => setPhase('guess')}>
+          <Button block color="ghost" onClick={ready}>
+            🔄 Andere Frage
+          </Button>
+          <Button big block color="green" disabled={!valid(answer)} onClick={() => setPhase('guess')}>
             Gespeichert – Handy in die Mitte ▶
           </Button>
         </>
@@ -82,16 +94,20 @@ export default function KennstDuMich() {
       {phase === 'guess' && (
         <>
           <p className="center">
-            {star.name}s Antwort ist gespeichert. Jetzt schätzen alle anderen – Zahl eintippen:
+            {star.name}s Antwort ist gespeichert. Handy reihum, jede Person tippt verdeckt:
           </p>
           {others.map((p) => (
             <div key={p.id} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
               <PlayerChip player={p} />
               <input
                 className="input center"
-                style={{ width: 110 }}
+                style={{ width: 110, WebkitTextSecurity: focus === p.id ? 'none' : 'disc' } as CSSProperties}
                 inputMode="decimal"
                 type="number"
+                min={0}
+                aria-label={`Tipp von ${p.name}`}
+                onFocus={() => setFocus(p.id)}
+                onBlur={() => setFocus('')}
                 value={guesses[p.id] ?? ''}
                 onChange={(e) => setGuesses((g) => ({ ...g, [p.id]: e.target.value }))}
               />
@@ -111,14 +127,16 @@ export default function KennstDuMich() {
             <div key={p.id} className="row" style={{ justifyContent: 'space-between' }}>
               <PlayerChip player={p} selected={diff === best} />
               <span className="pixel small">
-                {guesses[p.id]} {diff === best ? (diff === 0 ? '🎯' : '👑') : diff === worst ? '🍺' : ''}
+                {guesses[p.id]} {diff === best ? (diff === 0 ? '🎯' : '👑') : diff === worst ? '+2' : ''}
               </span>
             </div>
           ))}
           <div className="notice">
             {best === 0 ? 'Volltreffer! ' : ''}Am nächsten dran verteilt {sips(best === 0 ? 4 : 2, settings.drinkMode)}.
             {worst > best && ` Am weitesten daneben nimmt ${sips(2, settings.drinkMode)}.`}
+            {worst === best && best > 0 && scored.length > 1 && ` Alle gleich daneben: je ${sips(1, settings.drinkMode)}.`}
           </div>
+          <WhoDrinks />
           <Button big block color="green" onClick={next}>
             Nächste Person ▶
           </Button>

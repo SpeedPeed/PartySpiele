@@ -1,41 +1,52 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ZUNGENBRECHER } from '../data/zungenbrecher';
 import type { Prompt } from '../data/types';
-import { useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useDeck, useFill, usePrompts, useStored, useTurn } from '../lib/hooks';
+import { held, useBusy } from '../lib/pause';
 import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
 import { Button, Confetti, PlayerChip, PromptCard } from '../components/ui';
+import { Notiert } from './rundeKit';
 import './mixSpiele.css';
 
 const PENALTY = 1;
+/** Schneller schafft es niemand: dann war es ein Doppeltipp. */
+const MIN_MS = 2000;
 
 export default function Zungenbrecher() {
   const items = usePrompts(ZUNGENBRECHER);
   const draw = useDeck('zungenbrecher', items);
   const fill = useFill();
-  const { players, settings, addStat } = useStore();
+  const { settings, addStat } = useStore();
+  const turn = useTurn();
 
   const [card, setCard] = useState<Prompt | undefined>(() => draw());
   const [n, setN] = useState(1);
-  const [idx, setIdx] = useState(0);
   const [result, setResult] = useState<null | 'ok' | 'bad'>(null);
   const [tally, setTally] = useState({ ok: 0, bad: 0 });
   const [confetti, setConfetti] = useState(0);
   const [shake, setShake] = useState(0);
   // Stoppuhr
   const [watch, setWatch] = useState<{ start: number; ms: number; running: boolean }>({ start: 0, ms: 0, running: false });
-  const [record, setRecord] = useState<{ ms: number; who: string } | null>(null);
+  // Rekord pro Satz, sonst gewinnt immer der kürzeste.
+  const [records, setRecords] = useStored<Record<string, { ms: number; who: string }>>('gaudi-zungenbrecher', {});
+  const record = card && records[card.t];
   const raf = useRef(0);
 
-  const current = players.length ? players[idx % players.length] : null;
+  const current = turn.current;
+  useBusy(watch.running);
 
   const text = useMemo(() => (card ? fill(card.t, current).text : ''), [card, current, fill]);
 
   useEffect(() => {
     if (!watch.running) return;
+    let last = performance.now();
     const loop = () => {
-      setWatch((w) => ({ ...w, ms: performance.now() - w.start }));
+      const now = performance.now();
+      const pause = held() ? now - last : 0;
+      last = now;
+      setWatch((w) => ({ ...w, start: w.start + pause, ms: now - w.start - pause }));
       raf.current = requestAnimationFrame(loop);
     };
     raf.current = requestAnimationFrame(loop);
@@ -62,7 +73,7 @@ export default function Zungenbrecher() {
     setN((x) => x + 1);
     setResult(null);
     setWatch({ start: 0, ms: 0, running: false });
-    if (players.length) setIdx((i) => (i + 1) % players.length);
+    turn.next();
     sfx.card();
   };
 
@@ -73,7 +84,7 @@ export default function Zungenbrecher() {
     setResult('ok');
     setConfetti((c) => c + 1);
     sfx.success();
-    if (ms > 0 && (!record || ms < record.ms)) setRecord({ ms, who: current?.name ?? 'Jemand' });
+    if (card && ms >= MIN_MS && (!record || ms < record.ms)) setRecords((all) => ({ ...all, [card.t]: { ms, who: current?.name ?? 'Jemand' } }));
   };
   const bad = () => {
     stopWatch();
@@ -111,16 +122,16 @@ export default function Zungenbrecher() {
       </div>
       {record && (
         <p className="small muted center" style={{ margin: 0 }}>
-          🏅 Rekord: {(record.ms / 1000).toFixed(2).replace('.', ',')} s von {record.who}
+          🏅 Rekord für diesen Satz: {(record.ms / 1000).toFixed(2).replace('.', ',')} s von {record.who}
         </p>
       )}
 
       {!result && (
         <div className="grid2">
-          <Button big color="green" silent onClick={ok}>
+          <Button color="green" silent onClick={ok}>
             Geschafft ✔
           </Button>
-          <Button big color="red" silent onClick={bad}>
+          <Button color="red" silent onClick={bad}>
             Verhaspelt 🤪
           </Button>
         </div>
@@ -129,9 +140,10 @@ export default function Zungenbrecher() {
       {result === 'bad' && (
         <div className="gx-stamp bad">
           Verhaspelt! {current ? `${current.name} nimmt ` : 'Nimm '}
-          {sips(PENALTY, settings.drinkMode && !current?.noAlcohol)} 🍺
+          {sips(PENALTY, settings.drinkMode && !current?.noAlcohol)}
         </div>
       )}
+      {result === 'bad' && current && <Notiert list={[{ p: current, n: PENALTY }]} />}
 
       <Button color="yellow" block big onClick={next}>
         Nächster Zungenbrecher ▶

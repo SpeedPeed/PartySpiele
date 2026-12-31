@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, Confetti, Seg } from '../components/ui';
 import { shuffle, pick } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
@@ -29,6 +30,7 @@ const STILL_MS = 2500;
 const COUNT_MS = 1500;
 
 export default function Finger() {
+  const nav = useNavigate();
   const [mode, setMode] = useState<Mode>('one');
   const [teamCount, setTeamCount] = useState(2);
   const [phase, setPhase] = useState<Phase>('wait');
@@ -136,8 +138,33 @@ export default function Finger() {
     return DOT_COLORS.find((c) => !used.has(c)) ?? DOT_COLORS[dots.current.size % DOT_COLORS.length];
   };
 
+  const waiting = useRef(new Map<number, number>());
+  const addFinger = (id: number, x: number, y: number) => {
+    waiting.current.delete(id);
+    try {
+      area.current?.setPointerCapture(id);
+    } catch {
+      return; // Finger ist schon wieder weg
+    }
+    active.current.add(id);
+    dots.current.set(id, { id, x, y, sx: x, sy: y, color: freeColor(), mouse: false });
+    sfx.select();
+    buzz(20);
+    changed();
+    rerender();
+  };
+
   const onDown = (e: RPointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button, .gt-finger-top')) return;
+    const el = e.target as HTMLElement;
+    if (el.closest('button, .gt-finger-top')) {
+      // Finger, die auf der Moduswahl landen und liegen bleiben, zählen auch. Ein kurzer Tipp wählt den Modus.
+      if (el.closest('.gt-finger-top') && e.pointerType !== 'mouse') {
+        const { x, y } = pos(e);
+        const id = e.pointerId;
+        waiting.current.set(id, window.setTimeout(() => addFinger(id, x, y), 300));
+      }
+      return;
+    }
     e.preventDefault();
     if (phaseRef.current === 'result') {
       // Neue Runde, sobald alle Finger weg sind
@@ -160,17 +187,7 @@ export default function Finger() {
       rerender();
       return;
     }
-    try {
-      area.current?.setPointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-    active.current.add(e.pointerId);
-    dots.current.set(e.pointerId, { id: e.pointerId, x, y, sx: x, sy: y, color: freeColor(), mouse: false });
-    sfx.select();
-    buzz(20);
-    changed();
-    rerender();
+    addFinger(e.pointerId, x, y);
   };
 
   const onMove = (e: RPointerEvent<HTMLDivElement>) => {
@@ -189,6 +206,8 @@ export default function Finger() {
 
   const onUp = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse') return;
+    window.clearTimeout(waiting.current.get(e.pointerId));
+    waiting.current.delete(e.pointerId);
     active.current.delete(e.pointerId);
     if (phaseRef.current === 'result') {
       rerender();
@@ -222,8 +241,8 @@ export default function Finger() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <Confetti fire={confetti} />
-      {list.length === 0 && phase === 'wait' && (
-        <div className="gt-finger-top col">
+      {phase === 'wait' && (
+        <div className="gt-finger-top col" style={{ visibility: list.length ? 'hidden' : undefined }}>
           <Seg<Mode>
             value={mode}
             onChange={setMode}
@@ -244,6 +263,12 @@ export default function Finger() {
               ]}
             />
           )}
+          <div className="row between small muted">
+            <span>Mehr als 5 Leute? Viele iPhones erkennen nur 5 Finger.</span>
+            <Button small color="ghost" onClick={() => nav('/spiel/zufall')}>
+              Auslosen
+            </Button>
+          </div>
         </div>
       )}
 

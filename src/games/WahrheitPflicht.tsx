@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { WAHRHEIT } from '../data/wahrheit';
 import { PFLICHT } from '../data/pflicht';
-import { useCountdown, useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useDeck, useFill, usePrompts, useTurn } from '../lib/hooks';
 import { useStore } from '../lib/store';
-import { sips } from '../lib/format';
+import { ownPenalty, secondsOf, sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
-import { Button, Confetti, PlayerChip, PromptCard, Seg, TimerBar } from '../components/ui';
+import { Button, Confetti, PlayerChip, PromptCard, Seg } from '../components/ui';
 import type { Level } from '../data/types';
+import { JokerButton, TaskTimer } from './gameKit';
 import './mixSpiele.css';
 
 type Kind = 'wahrheit' | 'pflicht';
@@ -33,7 +34,8 @@ export default function WahrheitPflicht() {
   const [mode, setMode] = useState<'reihum' | 'zufall'>('reihum');
   // Flaschendrehen can hand over a player and a choice.
   const handover = useLocation().state as { playerId?: string; choice?: Kind } | null;
-  const [idx, setIdx] = useState(() => Math.max(0, players.findIndex((p) => p.id === handover?.playerId)));
+  const turn = useTurn(handover?.playerId);
+  const { current, index: idx } = turn;
   const [shown, setShown] = useState<Shown | null>(null);
   const [rolling, setRolling] = useState<Kind | null>(null);
   const [result, setResult] = useState<null | 'done' | 'refused'>(null);
@@ -46,29 +48,23 @@ export default function WahrheitPflicht() {
     if (rollTimer.current) clearInterval(rollTimer.current);
   }, []);
 
-  const timer = useCountdown(30, () => {
-    sfx.buzzer();
-    buzz([200, 80, 200]);
-  }, { tick: true });
-
-  const current = players[idx % Math.max(1, players.length)] ?? null;
   const c = current ? counts[current.id] ?? { w: 0, p: 0, streak: 0 } : { w: 0, p: 0, streak: 0 };
   const coward = c.streak >= COWARD_LIMIT;
 
-  const choose = (kind: Kind, viaZufall = false) => {
+  const choose = (kind: Kind, viaZufall = false, swap = false) => {
     const card = kind === 'wahrheit' ? drawTruth() : drawDare();
     if (!card || !current) return;
-    const m = /(\d+)\s*Sekunden/.exec(card.t);
-    setShown({ kind, text: fill(card.t, current).text, l: card.l, secs: kind === 'pflicht' && m ? Number(m[1]) : null, viaZufall, penalty: Number(/\{s:(\d+)\}/.exec(card.t)?.[1] ?? 2) });
+    setShown({ kind, text: fill(card.t, current).text, l: card.l, secs: kind === 'pflicht' ? secondsOf(card.t) : null, viaZufall, penalty: ownPenalty(card.t) ?? 2 });
     setResult(null);
-    timer.reset();
-    setCounts((cs) => {
-      const o = cs[current.id] ?? { w: 0, p: 0, streak: 0 };
-      return {
-        ...cs,
-        [current.id]: kind === 'wahrheit' ? { w: o.w + 1, p: o.p, streak: viaZufall ? o.streak : o.streak + 1 } : { w: o.w, p: o.p + 1, streak: 0 },
-      };
-    });
+    // Ein Joker-Tausch zählt nicht als weitere Wahl.
+    if (!swap)
+      setCounts((cs) => {
+        const o = cs[current.id] ?? { w: 0, p: 0, streak: 0 };
+        return {
+          ...cs,
+          [current.id]: kind === 'wahrheit' ? { w: o.w + 1, p: o.p, streak: viaZufall ? o.streak : o.streak + 1 } : { w: o.w, p: o.p + 1, streak: 0 },
+        };
+      });
     if (kind === 'pflicht') sfx.powerup();
     else sfx.card();
   };
@@ -100,21 +96,15 @@ export default function WahrheitPflicht() {
   };
 
   const nextTurn = () => {
-    timer.stop();
     setShown(null);
     setResult(null);
-    if (!players.length) return;
-    if (mode === 'zufall' && players.length > 1) {
-      let j = idx;
-      while (j === idx) j = Math.floor(Math.random() * players.length);
-      setIdx(j);
-    } else setIdx((i) => (i + 1) % players.length);
+    if (mode === 'zufall') turn.random();
+    else turn.next();
     sfx.whoosh();
   };
 
   const done = () => {
     if (!current) return;
-    timer.stop();
     addStat(current.id, 'done');
     setResult('done');
     setConfetti((x) => x + 1);
@@ -122,7 +112,6 @@ export default function WahrheitPflicht() {
   };
   const refused = () => {
     if (!current) return;
-    timer.stop();
     addStat(current.id, 'refused');
     addStat(current.id, 'sips', shown?.penalty ?? 2);
     setResult('refused');
@@ -175,8 +164,8 @@ export default function WahrheitPflicht() {
               const tot = s.w + s.p;
               const pct = tot ? (s.w / tot) * 100 : 0;
               return (
-                <div key={p.id} className="row" style={{ opacity: i === idx % players.length ? 1 : 0.75 }}>
-                  <PlayerChip player={p} selected={i === idx % players.length} onClick={() => setIdx(i)} />
+                <div key={p.id} className="row" style={{ opacity: i === idx ? 1 : 0.75 }}>
+                  <PlayerChip player={p} selected={i === idx} onClick={() => turn.set(p.id)} />
                   <div className="gx-meter">
                     <div style={{ width: pct + '%' }} />
                   </div>
@@ -208,20 +197,7 @@ export default function WahrheitPflicht() {
             />
           </div>
 
-          {shown.secs && !result && (
-            <div className="panel">
-              {timer.running || timer.left === 0 ? (
-                <>
-                  <div className={'gx-timer-num' + (timer.left <= 5 ? ' pulse' : '')}>{timer.left === 0 ? 'ZEIT!' : timer.left + 's'}</div>
-                  <TimerBar left={timer.left} total={shown.secs} />
-                </>
-              ) : (
-                <Button block color="purple" onClick={() => timer.start(shown.secs!)}>
-                  ⏱ {shown.secs} Sekunden starten
-                </Button>
-              )}
-            </div>
-          )}
+          {shown.secs && !result && <TaskTimer key={shown.text} secs={shown.secs} />}
 
           {!result && (
             <div className="grid2">
@@ -229,14 +205,20 @@ export default function WahrheitPflicht() {
                 Erledigt ✔
               </Button>
               <Button color="red" big silent onClick={refused}>
-                Gekniffen ✘
+                Gekniffen (+{shown.penalty})
               </Button>
             </div>
+          )}
+          {!result && (
+            <JokerButton
+              player={current}
+              onSwap={() => choose(shown.kind, shown.viaZufall, true)}
+            />
           )}
           {result === 'done' && <div className="gx-stamp ok">Leiwand, {current.name}! 💪</div>}
           {result === 'refused' && (
             <div className="gx-stamp bad">
-              Na servas! {current.name} nimmt {sips(shown.penalty, drinkFor(current.noAlcohol))} 🍺
+              Passt! {current.name} nimmt {sips(shown.penalty, drinkFor(current.noAlcohol))}
             </div>
           )}
           {result && (

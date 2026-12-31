@@ -1,9 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { WhoDrinks } from '../components/RoundSheet';
 import { Button, Confetti, PlayerChip, PlayingCard, RANK_NAME, isRed, rankLabel, type PlayingCardData } from '../components/ui';
+import { useStored, useTurn } from '../lib/hooks';
 import { pick } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import { useStore, type Player } from '../lib/store';
-import { FlipCard, LogSipsButton, freshDeck, useSipsFor } from './gameKit';
+import { FlipCard, freshDeck, useSipsFor } from './gameKit';
+import { namen, Notiert, useBuchen, useTapLock, useWetten, Weiterspielen, WettErgebnis, WettKnopf, type Buchung } from './rundeKit';
 import './arcadeGames.css';
 
 type Card = PlayingCardData;
@@ -79,10 +82,20 @@ function evaluate(q: number, ans: string, card: Card, hand: Card[]): boolean {
 }
 
 interface R1Result {
+  id: string;
   ok: boolean;
   card: Card;
   n: number;
+  booked: Buchung;
 }
+
+const KEY = 'gaudi-bus-';
+/** Notausstieg: ab hier bleibt die erreichte Haltestelle, dann ist Schluss. */
+const HALTEN_AB = 4;
+const MAX_VERSUCHE = 6;
+const MAX_SCHLUCKE = 10;
+/** Gewettet wird, ob die Fahrt in so vielen Versuchen klappt. */
+const WETTE = 3;
 
 interface Match {
   card: Card;
@@ -132,18 +145,25 @@ function Phases({ phase }: { phase: Phase }) {
 export default function Busfahrer() {
   const { players, addStat } = useStore();
   const sipsFor = useSipsFor();
+  const buchen = useBuchen();
+  const wetten = useWetten();
+  const free = useTapLock();
+  const turn = useTurn();
   const numDecks = players.length > 7 ? 2 : 1;
-  const deckRef = useRef<Card[]>([]);
-  const [deckLeft, setDeckLeft] = useState(52 * numDecks);
+  const [stapel, setStapel] = useStored<Card[]>(KEY + 'deck', []);
+  // Ref, weil in einem Zug mehrere Karten hintereinander gezogen werden.
+  const deckRef = useRef<Card[]>(stapel);
+  const deckLeft = stapel.length;
   const draw = (): Card => {
     if (!deckRef.current.length) deckRef.current = freshDeck(numDecks);
     const c = deckRef.current.pop()!;
-    setDeckLeft(deckRef.current.length);
+    setStapel([...deckRef.current]);
     return c;
   };
 
-  const [phase, setPhase] = useState<Phase>('intro');
-  const [hands, setHands] = useState<Record<string, Card[]>>({});
+  const [phase, setPhase] = useStored<Phase>(KEY + 'phase', 'intro');
+  const [ask, setAsk] = useState(phase !== 'intro' && phase !== 'won');
+  const [hands, setHands] = useStored<Record<string, Card[]>>(KEY + 'hands', {});
   const [confetti, setConfetti] = useState(0);
   const [shaking, setShaking] = useState(false);
   const doShake = () => {
@@ -151,36 +171,52 @@ export default function Busfahrer() {
     setTimeout(() => setShaking(false), 450);
   };
 
-  // Runde 1
-  const [pi, setPi] = useState(0);
-  const [q, setQ] = useState(0);
-  const [res, setRes] = useState<R1Result | null>(null);
+  // Runde 1: reihum je eine Frage. Welche Frage dran ist, sagt die Zahl der Handkarten, so holen Nachzügler auf.
+  const [fragen, setFragen] = useStored(KEY + 'fragen', 4);
+  const [first, setFirst] = useStored(KEY + 'first', '');
+  const [res, setRes] = useStored<R1Result | null>(KEY + 'res', null);
   const [flip, setFlip] = useState(0);
 
   // Runde 2
-  const [pyramid, setPyramid] = useState<Card[]>([]);
-  const [revealed, setRevealed] = useState(0);
-  const [match, setMatch] = useState<Match | null>(null);
+  const [pyramid, setPyramid] = useStored<Card[]>(KEY + 'pyramid', []);
+  const [revealed, setRevealed] = useStored(KEY + 'revealed', 0);
+  const [match, setMatch] = useStored<Match | null>(KEY + 'match', null);
 
   // Runde 3
-  const [driverId, setDriverId] = useState<string | null>(null);
+  const [driverId, setDriverId] = useStored<string | null>(KEY + 'driver', null);
+  const [los, setLos] = useStored<string[]>(KEY + 'los', []);
   const [rolling, setRolling] = useState(false);
-  const [base, setBase] = useState<Card | null>(null);
-  const [bus, setBus] = useState<Card[]>([]);
-  const [busPos, setBusPos] = useState(0);
-  const [busFail, setBusFail] = useState<number | null>(null);
-  const [attempts, setAttempts] = useState(1);
-  const [busSips, setBusSips] = useState(0);
+  const [base, setBase] = useStored<Card | null>(KEY + 'base', null);
+  const [bus, setBus] = useStored<Card[]>(KEY + 'bus', []);
+  const [busPos, setBusPos] = useStored(KEY + 'pos', 0);
+  const [busFail, setBusFail] = useStored<number | null>(KEY + 'fail', null);
+  const [attempts, setAttempts] = useStored(KEY + 'attempts', 1);
+  const [busSips, setBusSips] = useStored(KEY + 'sips', 0);
+  const [booked, setBooked] = useState<Buchung>([]);
 
-  const player = players[pi % Math.max(1, players.length)];
+  const karten = (id: string) => hands[id] ?? [];
+  const from = Math.max(0, players.findIndex((p) => p.id === first));
+  const dran = [...players.slice(from), ...players.slice(0, from)]
+    .filter((p) => karten(p.id).length < fragen)
+    .sort((a, b) => karten(a.id).length - karten(b.id).length)[0];
+  const player = res ? players.find((p) => p.id === res.id) : dran;
+  // Während das Ergebnis steht, liegt die neue Karte schon in der Hand.
+  const q = player ? Math.min(3, karten(player.id).length - (res ? 1 : 0)) : 0;
+  // Die letzte Partie ist fertig: wieder von vorne anbieten.
+  useEffect(() => {
+    if (phase === 'won') setPhase('intro');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const driver = players.find((p) => p.id === driverId) ?? null;
 
   const start = () => {
     deckRef.current = freshDeck(numDecks);
-    setDeckLeft(deckRef.current.length);
-    setHands(Object.fromEntries(players.map((p) => [p.id, []])));
-    setPi(0);
-    setQ(0);
+    setStapel([...deckRef.current]);
+    setHands({});
+    setFragen(players.length > 6 ? 3 : 4);
+    setFirst(turn.current?.id ?? '');
+    wetten.clear();
     setRes(null);
     setPyramid([]);
     setRevealed(0);
@@ -192,12 +228,13 @@ export default function Busfahrer() {
 
   // ---------- Runde 1 ----------
   const answer = (v: string) => {
-    if (res || !player) return;
-    const hand = hands[player.id] ?? [];
+    if (res || !player || !free()) return;
+    const hand = karten(player.id);
     const card = draw();
     const ok = evaluate(q, v, card, hand);
     setHands((h) => ({ ...h, [player.id]: [...(h[player.id] ?? []), card] }));
-    setRes({ ok, card, n: q + 1 });
+    setRes({ id: player.id, ok, card, n: q + 1, booked: ok ? [] : buchen([{ p: player, n: q + 1 }]) });
+    turn.set(player.id);
     setFlip((f) => f + 1);
     sfx.card();
     setTimeout(() => {
@@ -211,17 +248,9 @@ export default function Busfahrer() {
   };
 
   const nextQ = () => {
+    if (!free()) return;
     setRes(null);
-    if (q < 3) {
-      setQ(q + 1);
-      return;
-    }
-    if (pi + 1 < players.length) {
-      setPi(pi + 1);
-      setQ(0);
-      sfx.whoosh();
-      return;
-    }
+    if (dran) return sfx.whoosh();
     // → Pyramide
     setPyramid(Array.from({ length: 10 }, () => draw()));
     setRevealed(0);
@@ -232,7 +261,7 @@ export default function Busfahrer() {
 
   // ---------- Runde 2 ----------
   const reveal = () => {
-    if (revealed >= 10) return;
+    if (revealed >= 10 || !free()) return;
     const card = pyramid[revealed];
     const row = rowOf(revealed);
     const hits: Match['hits'] = [];
@@ -252,9 +281,11 @@ export default function Busfahrer() {
   };
 
   const findDriver = () => {
+    if (!free()) return;
     const max = Math.max(...players.map((p) => (hands[p.id] ?? []).length));
     const cands = players.filter((p) => (hands[p.id] ?? []).length === max);
     const d = pick(cands);
+    setLos(cands.length > 1 ? cands.map((p) => p.name) : []);
     setDriverId(d.id);
     setPhase('reveal');
     setRolling(true);
@@ -267,10 +298,11 @@ export default function Busfahrer() {
   };
 
   // ---------- Runde 3 ----------
-  const newBus = () => {
-    setBase(draw());
-    setBus(Array.from({ length: 5 }, () => draw()));
-    setBusPos(0);
+  /** Ab `pos` neue Karten legen; die Karte davor ist der neue Vergleich. */
+  const newBus = (pos: number) => {
+    if (!pos) setBase(draw());
+    setBus(Array.from({ length: 5 }, (_, i) => (i < pos - 1 ? bus[i] : draw())));
+    setBusPos(pos);
     setBusFail(null);
     setFlip((f) => f + 1);
     sfx.whoosh();
@@ -279,12 +311,12 @@ export default function Busfahrer() {
   const startBus = () => {
     setAttempts(1);
     setBusSips(0);
-    newBus();
+    newBus(0);
     setPhase('r3');
   };
 
   const guessBus = (up: boolean) => {
-    if (busFail !== null || busPos >= 5 || !base) return;
+    if (busFail !== null || busPos >= 5 || !base || !driver || !free()) return;
     const prev = busPos === 0 ? base : bus[busPos - 1];
     const cur = bus[busPos];
     const ok = up ? cur.rank > prev.rank : cur.rank < prev.rank;
@@ -293,6 +325,7 @@ export default function Busfahrer() {
       const np = busPos + 1;
       setBusPos(np);
       if (np >= 5) {
+        wetten.settle(attempts <= WETTE);
         setTimeout(() => {
           sfx.fanfare();
           buzz([100, 50, 100, 50, 300]);
@@ -301,8 +334,11 @@ export default function Busfahrer() {
         }, 500);
       } else setTimeout(() => sfx.success(), 150);
     } else {
+      const n = Math.min(busPos + 1, MAX_SCHLUCKE - busSips);
       setBusFail(busPos);
-      setBusSips((s) => s + busPos + 1);
+      setBusSips(busSips + n);
+      setBooked(buchen([{ p: driver, n }]));
+      if (attempts === WETTE) wetten.settle(false);
       setTimeout(() => {
         sfx.fail();
         buzz([200, 60, 200]);
@@ -311,12 +347,33 @@ export default function Busfahrer() {
     }
   };
 
+  /** Genug gelitten: die Fahrt endet ohne Sieg. */
+  const erbarmen = busFail !== null && (attempts >= MAX_VERSUCHE || busSips >= MAX_SCHLUCKE);
+  const halten = attempts >= HALTEN_AB;
+
   const retryBus = () => {
-    setAttempts((a) => a + 1);
-    newBus();
+    if (!free()) return;
+    if (erbarmen) {
+      wetten.settle(false);
+      setPhase('won');
+      return sfx.powerup();
+    }
+    setAttempts(attempts + 1);
+    newBus(halten ? busPos : 0);
   };
 
   // ---------- Render ----------
+  if (ask)
+    return (
+      <Weiterspielen
+        stand={`Busfahrer: ${phase === 'r1' ? 'mitten in den Fragen' : phase === 'r2' ? `${revealed} von 10 Pyramiden-Karten liegen` : 'die Busfahrt steht an'}.`}
+        onWeiter={() => setAsk(false)}
+        onNeu={() => {
+          setPhase('intro');
+          setAsk(false);
+        }}
+      />
+    );
   if (phase === 'intro') {
     return (
       <div className="screen">
@@ -325,12 +382,12 @@ export default function Busfahrer() {
           <div className="ga-title">BUSFAHRER</div>
         </div>
         <div className="panel">
-          <h3>Runde 1 · 4 Fragen</h3>
-          <p className="small">Rot/Schwarz → Höher/Tiefer → Innerhalb/Außerhalb → Farbe. Falsch = 1/2/3/4 {sipsFor(2).replace(/^2 /, '')}. Die Karten wandern in deine Hand.</p>
+          <h3>Runde 1 · {players.length > 6 ? 3 : 4} Fragen</h3>
+          <p className="small">Reihum je eine: Rot/Schwarz → Höher/Tiefer → Innerhalb/Außerhalb{players.length > 6 ? '' : ' → Farbe'}. Falsch = 1/2/3{players.length > 6 ? '' : '/4'} {sipsFor(2).replace(/^2 /, '')}. Die Karten wandern in deine Hand.</p>
           <h3>Runde 2 · Pyramide</h3>
           <p className="small">10 Karten, unten beginnend. Wer den gleichen Rang auf der Hand hat, legt ab und verteilt (Reihe = Anzahl).</p>
           <h3>Runde 3 · Busfahrt</h3>
-          <p className="small">Wer die meisten Karten übrig hat, fährt Bus: 5× Höher/Tiefer am Stück. Falsch = von vorne!</p>
+          <p className="small">Wer die meisten Karten übrig hat, fährt Bus: 5× Höher/Tiefer am Stück. Falsch = von vorne! Ab Versuch {HALTEN_AB} bleibt die erreichte Haltestelle, nach Versuch {MAX_VERSUCHE} oder {sipsFor(MAX_SCHLUCKE)} ist Schluss.</p>
         </div>
         <div className="row wrap center">
           {players.map((p) => (
@@ -376,12 +433,12 @@ export default function Busfahrer() {
         <div className="row between">
           <PlayerChip player={player} selected />
           <span className="pixel" style={{ fontSize: 9, color: 'var(--muted)' }}>
-            Spieler {pi + 1}/{players.length} · 🂠 {deckLeft}
+            Frage {q + 1}/{fragen} · 🂠 {deckLeft}
           </span>
         </div>
 
         <div className="row center" style={{ gap: 8, minHeight: 90 }}>
-          {[0, 1, 2, 3].map((i) => {
+          {Array.from({ length: fragen }, (_, i) => {
             const c = hand[i];
             const isNew = res && i === hand.length - 1;
             return (
@@ -418,12 +475,12 @@ export default function Busfahrer() {
                 {player.name} kassiert <b>{sipsFor(sipsN, player)}</b>.
               </p>
             )}
-            {!res.ok && <LogSipsButton key={`${pi}-${q}`} player={player} n={sipsN} />}
           </div>
         )}
+        {res && <Notiert key={player.id + q} list={res.booked} />}
         {res && (
           <Button color="yellow" big block onClick={nextQ}>
-            {q < 3 ? 'Nächste Frage ▶' : pi + 1 < players.length ? `Weiter zu ${players[pi + 1].name} ▶` : 'Ab zur Pyramide ▲'}
+            {dran ? `Weiter zu ${dran.name} ▶` : 'Ab zur Pyramide ▲'}
           </Button>
         )}
 
@@ -470,6 +527,8 @@ export default function Busfahrer() {
           <div className="panel center small">Reihe 1 (unten) = 1, Spitze = 4 zum Verteilen. Wer passende Karten hat, wird automatisch angezeigt.</div>
         )}
 
+        {match && match.hits.length > 0 && <WhoDrinks key={'w' + revealed} label="Wer bekommt sie?" />}
+
         {revealed < 10 ? (
           <Button color="yellow" big block onClick={reveal}>
             🂠 Karte {revealed + 1}/10 aufdecken
@@ -486,7 +545,7 @@ export default function Busfahrer() {
     );
   }
 
-  if (phase === 'reveal') {
+  if (phase === 'reveal' && (rolling || driver)) {
     const sorted = [...players].sort((a, b) => (hands[b.id] ?? []).length - (hands[a.id] ?? []).length);
     return (
       <div className="screen centered center">
@@ -505,6 +564,8 @@ export default function Busfahrer() {
               <div className="ga-kicker">Busfahrer:in ist</div>
               <div className="ga-title xl ga-pop">{driver.name}</div>
               <p className="muted">mit {(hands[driver.id] ?? []).length} Karten übrig. Na servas! 🚌</p>
+              {los.length > 0 && <div className="notice">Gleichstand zwischen {namen(los.map((name) => ({ name })))}. Das Los hat entschieden.</div>}
+              <WettKnopf w={wetten} frage={`Schafft es ${driver.name} in ${WETTE} Versuchen?`} spielt={driver} />
               <div className="list" style={{ textAlign: 'left' }}>
                 {sorted.map((p) => (
                   <div className="score-row" key={p.id}>
@@ -534,10 +595,10 @@ export default function Busfahrer() {
         <div className="row between">
           <PlayerChip player={driver} selected extra={<span>🚌</span>} />
           <span className="pixel" style={{ fontSize: 9, color: 'var(--muted)' }}>
-            Versuch {attempts}
+            Versuch {attempts}/{MAX_VERSUCHE}
           </span>
         </div>
-        <div className="ga-card-stage" style={{ minHeight: 220 }}>
+        <div className="ga-card-stage">
           <FlipCard card={shown} flipKey={`${flip}-${busPos}-${busFail}`} big />
         </div>
         <div className="ga-row-cards">
@@ -552,16 +613,12 @@ export default function Busfahrer() {
         </div>
         {failed ? (
           <div className="ga-result bad">
-            <div className="ga-big">ENDSTATION! ✘</div>
+            <div className="ga-big">{erbarmen ? 'ERBARMEN! ENDSTATION.' : 'OIDA! ✘'}</div>
             <p>
-              {cardName(bus[busFail!])} – {driver.name} kassiert <b>{sipsFor(busFail! + 1, driver)}</b> und fährt von vorne!
+              {cardName(bus[busFail!])} – {driver.name} kassiert <b>{sipsFor(booked[0]?.n ?? busFail! + 1, driver)}</b>
+              {erbarmen ? ' und darf aussteigen.' : halten ? ` und fährt ab Haltestelle ${busFail! + 1} weiter.` : ' und fährt von vorne!'}
             </p>
-            <div className="row center wrap">
-              <LogSipsButton key={`bus-${attempts}`} player={driver} n={busFail! + 1} />
-            </div>
-            <Button color="yellow" big block onClick={retryBus}>
-              🔄 Neue Karten, von vorne
-            </Button>
+            <Notiert key={attempts} list={booked} />
           </div>
         ) : (
           <div className="ga-choices">
@@ -573,31 +630,42 @@ export default function Busfahrer() {
             </Button>
           </div>
         )}
-        <p className="muted small center">Gleich zählt als falsch. Bisher kassiert: {sipsFor(busSips, driver)}</p>
+        <WettErgebnis w={wetten} />
+        <p className="muted small center">
+          Gleich zählt als falsch. Bisher kassiert: {sipsFor(busSips, driver)}
+          {halten && !erbarmen ? '. Ab jetzt bleibt die erreichte Haltestelle.' : ''}
+        </p>
+        {failed && (
+          <Button color="yellow" big block onClick={retryBus}>
+            {erbarmen ? '🚏 Aussteigen' : '🔄 Neue Karten'}
+          </Button>
+        )}
       </div>
     );
   }
 
   if (phase === 'won' && driver) {
+    const geschafft = busFail === null;
     return (
       <div className="screen centered center">
-        <Confetti fire={confetti} />
+        <Confetti fire={geschafft ? confetti : 0} />
         <div className="avatar-big ga-pop" style={{ fontSize: 90 }}>
-          🚌💨
+          {geschafft ? '🚌💨' : '🚏'}
         </div>
-        <div className="ga-title xl">AUSGESTIEGEN!</div>
+        <div className="ga-title xl">{geschafft ? 'AUSGESTIEGEN!' : 'ENDSTATION'}</div>
         <p style={{ fontSize: 26 }}>
           <span style={{ color: 'var(--yellow)' }}>
             {driver.avatar} {driver.name}
           </span>{' '}
-          hat den Bus nach {attempts} {attempts === 1 ? 'Versuch' : 'Versuchen'} heil heimgebracht.
+          {geschafft ? `hat den Bus nach ${attempts} ${attempts === 1 ? 'Versuch' : 'Versuchen'} heil heimgebracht.` : 'darf nach der Irrfahrt zu Fuß heimgehen.'}
         </p>
-        <p className="muted">Gesamt kassiert: {sipsFor(busSips, driver)}. Prost!</p>
+        <p className="muted">Gesamt kassiert: {sipsFor(busSips, driver)}.</p>
+        <WettErgebnis w={wetten} />
         <div className="grid2" style={{ width: '100%' }}>
           <Button
             color="green"
             onClick={() => {
-              addStat(driver.id, 'done', 1);
+              if (geschafft) addStat(driver.id, 'done', 1);
               sfx.coin();
               start();
             }}
@@ -612,10 +680,12 @@ export default function Busfahrer() {
     );
   }
 
+  // Wer dran war, macht Pause oder ist weg.
   return (
     <div className="screen centered center">
-      <Button color="yellow" onClick={() => setPhase('intro')}>
-        Zurück zum Start
+      <p>Da fehlt jemand. Ohne die Person geht es so weiter:</p>
+      <Button color="yellow" onClick={phase === 'r1' ? nextQ : phase === 'r3' || phase === 'reveal' ? findDriver : () => setPhase('intro')}>
+        {phase === 'r1' ? 'Weiter ▶' : phase === 'r3' || phase === 'reveal' ? 'Neu auslosen, wer fährt' : 'Zurück zum Start'}
       </Button>
     </div>
   );

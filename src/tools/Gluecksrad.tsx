@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Confetti, Panel, Rich, Seg } from '../components/ui';
+import { WhoDrinks } from '../components/RoundSheet';
 import { plain } from '../lib/format';
 import { useFill } from '../lib/hooks';
 import { useStore, type Player } from '../lib/store';
@@ -19,19 +20,28 @@ interface Field {
 }
 
 const STRAFEN: Field[] = [
-  { label: '{s:1}', text: 'Du trinkst {s:1}. Gemütlich!', emoji: '🍺' },
-  { label: '{s:2}', text: 'Du trinkst {s:2}. Prost!', emoji: '🍺' },
+  { label: '{s:1}', text: 'Du nimmst {s:1}. Gemütlich!', emoji: '🍺' },
+  { label: '{s:2}', text: 'Du nimmst {s:2}. Prost!', emoji: '🍺' },
   { label: '{s:3}', text: 'Autsch – {s:3} für dich!', emoji: '🍻' },
   { label: 'EX!', text: 'EX! {ex}. Na servas!', emoji: '💀' },
   { label: 'Verteil 3', text: 'Verteil {s:3} – an wen du willst, du Glückspilz.', emoji: '🎁' },
   { label: 'Wasserpause', text: 'Wasserpause! 💧 Ein Glas Wasser für dich – deine Leber sagt Danke.', emoji: '💧' },
   { label: 'Joker', text: 'JOKER! 🃏 Du darfst eine zukünftige Strafe einmal abwehren.', emoji: '🃏' },
-  { label: 'Alle trinken', text: 'Alle trinken {s:1}! Prost, Leute!', emoji: '🍻' },
-  { label: 'Links trinkt', text: 'Links von dir trinkt {s:2}.', emoji: '👈' },
-  { label: 'Rechts trinkt', text: 'Rechts von dir trinkt {s:2}.', emoji: '👉' },
+  { label: 'Alle', text: 'Alle nehmen {s:1}! Prost, Leute!', emoji: '🍻' },
+  { label: 'Links', text: 'Links von dir nimmt {s:2}.', emoji: '👈' },
+  { label: 'Rechts', text: 'Rechts von dir nimmt {s:2}.', emoji: '👉' },
   { label: 'Nochmal!', text: 'Nochmal drehen – das Rad will mehr!', emoji: '🔁', again: true },
   { label: 'Neue Regel', text: 'Erfinde eine neue Regel – sie gilt, bis jemand anderes hier landet.', emoji: '📜' },
 ];
+
+const MAX_TEXT = 40;
+/** So viel passt lesbar auf ein Feld. */
+const MAX_LABEL = 12;
+/** Eigene Felder: „Kurztext|ganzer Text“ oder nur der Text. */
+const split = (t: string) => {
+  const i = t.indexOf('|');
+  return i < 0 ? { label: t, text: t } : { label: t.slice(0, i), text: t.slice(i + 1) };
+};
 
 const COLORS = ['#ff2e88', '#19e3ff', '#ffe03a', '#3dff6e', '#ff8a1f', '#a64dff', '#ff5f5f', '#5fa8ff'];
 const DARK_TEXT = new Set(['#19e3ff', '#ffe03a', '#3dff6e', '#5fa8ff', '#ff8a1f']);
@@ -66,6 +76,16 @@ export default function Gluecksrad() {
   const [result, setResult] = useState<{ field: Field; text: string } | null>(null);
   const [confetti, setConfetti] = useState(0);
   const [newField, setNewField] = useState('');
+  const [short, setShort] = useState('');
+  const lang = plain(fill(newField).text).length > MAX_LABEL + 1;
+  const addField = () => {
+    const t = newField.trim();
+    if (!t) return;
+    addCustom('gluecksrad', { t: lang && short.trim() ? `${short.trim()}|${t}` : t, l: 1 });
+    setNewField('');
+    setShort('');
+    sfx.coin();
+  };
   const [editOpen, setEditOpen] = useState(false);
 
   const own = custom.gluecksrad ?? [];
@@ -78,7 +98,7 @@ export default function Gluecksrad() {
       return pad(ps.map((p) => ({ label: p.name, text: '{p} ist dran! 🎯', emoji: p.avatar, player: p })));
     }
     const list = own.length > 12 ? sample(own, 12) : own;
-    return pad(list.map((p) => ({ label: plain(fill(p.t).text), text: p.t, emoji: '🎡' })));
+    return pad(list.map((p) => ({ label: plain(fill(split(p.t).label).text), text: split(p.t).text, emoji: '🎡' })));
   }, [tpl, players, own, fill, shuffleKey]);
 
   const n = fields.length;
@@ -150,6 +170,9 @@ export default function Gluecksrad() {
     cancelAnimationFrame(raf.current);
     raf.current = requestAnimationFrame(step);
   };
+
+  // Beim Verteilen zählt jeder Tipp einen Schluck, sonst die ganze Strafe.
+  const strafe = !result ? 0 : /verteil/i.test(result.field.text) ? 1 : result.field.text.includes('{ex}') ? 10 : Number(/\{s:(\d+)\}/.exec(result.field.text)?.[1] ?? 0);
 
   const bulbs = Array.from({ length: 20 }, (_, i) => {
     const a = (i * 18 * Math.PI) / 180;
@@ -258,31 +281,25 @@ export default function Gluecksrad() {
                   value={newField}
                   placeholder="z. B. Tanz 10 s oder {s:2}"
                   onChange={(e) => setNewField(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newField.trim()) {
-                      addCustom('gluecksrad', { t: newField.trim(), l: 1 });
-                      setNewField('');
-                      sfx.coin();
-                    }
-                  }}
+                  maxLength={MAX_TEXT}
+                  onKeyDown={(e) => e.key === 'Enter' && addField()}
                 />
                 <Button
                   small
                   color="green"
                   disabled={!newField.trim()}
-                  onClick={() => {
-                    addCustom('gluecksrad', { t: newField.trim(), l: 1 });
-                    setNewField('');
-                    sfx.coin();
-                  }}
+                  onClick={addField}
                 >
                   +
                 </Button>
               </div>
+              {lang && (
+                <input className="input" style={{ marginTop: 8 }} value={short} maxLength={MAX_LABEL} placeholder={`Kurztext fürs Rad (max. ${MAX_LABEL})`} onChange={(e) => setShort(e.target.value)} />
+              )}
               <div className="list" style={{ marginTop: 8 }}>
                 {own.map((p, i) => (
                   <div className="list-item" key={i}>
-                    <span className="grow">{p.t}</span>
+                    <span className="grow">{p.t.replace('|', ' · ')}</span>
                     <button className="iconbtn" aria-label="Löschen" onClick={() => removeCustom('gluecksrad', i)}>
                       ✕
                     </button>
@@ -306,6 +323,7 @@ export default function Gluecksrad() {
                 <Rich text={result.text} />
               </div>
             </div>
+            {strafe > 0 && <WhoDrinks n={strafe} label={/Verteil/.test(result.field.text) ? 'Wer bekommt sie?' : undefined} />}
             <div className="grid2">
               <Button color="ghost" onClick={() => setResult(null)}>
                 OK

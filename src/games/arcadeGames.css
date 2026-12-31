@@ -126,3 +126,25 @@
   80% { transform: translate(4px, -2px); }
 }
 .ga-tapscreen { min-height: 58vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; cursor: pointer; }
+
+/* Karte/Zeichnung und Knöpfe: untereinander, quer gehalten nebeneinander und ohne Kopfzeile. */
+.ga-split { display: flex; flex-direction: column; gap: 12px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .app:has(.ga-split) > .topbar, .app:has(.ga-split) > .abend-bar { display: none; }
+  .ga-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: center; }
+  .ga-split .sv-canvas { max-width: calc(100dvh - 32px); }
+  .ga-split .ga-tabu { margin: 6px; }
+  .ga-split .ga-tabu .w { padding: 10px; }
+  .ga-split .ga-tabu ul { padding: 6px 12px; }
+  .ga-split .ga-tabu li { font-size: 24px; }
+}
+@media (orientation: portrait) {
+  .ga-split.fertig .sv-canvas { max-width: 190px; }
+  .ga-split.malen .sv-canvas { max-width: calc(100dvh - 390px); }
+}
+/* Kleine Handys: Ergebnis und Knöpfe sollen ohne Scrollen sichtbar sein. */
+@media (max-height: 700px) {
+  .ga-card-stage { min-height: 160px; }
+  .ga-card-big { transform: scale(1.1); }
+  .ga-streak { font-size: 28px; }
+}

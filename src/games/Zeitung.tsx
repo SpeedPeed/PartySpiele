@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Button, PlayerChip, Rich } from '../components/ui';
 import { ARTIKEL, type Artikel } from '../data/silvester';
-import { useDeck, useFill } from '../lib/hooks';
-import { newYear } from '../lib/alarm';
+import { useDeck, useFill, useStored, useTurn } from '../lib/hooks';
+import { vorsatzJahr } from '../lib/alarm';
 import { sips } from '../lib/format';
 import { sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
@@ -11,21 +11,25 @@ export default function Zeitung() {
   const draw = useDeck('zeitung', ARTIKEL);
   const fill = useFill();
   const { players, settings } = useStore();
-  const [round, setRound] = useState(0);
+  const turn = useTurn();
+  const [round, setRound] = useStored('gaudi-zeitung-runde', 0);
   const [art, setArt] = useState<Artikel>(() => draw()!);
   const [words, setWords] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [print, setPrint] = useState<{ titel: string; text: string } | null>(null);
 
   const star = players[round % players.length];
-  const writer = players[(round + 1 + words.length) % players.length];
+  // Die Schreibenden wechseln über alle Ausgaben hinweg. Wer in der Schlagzeile steht, setzt ab 3 Leuten aus.
+  const w = players[turn.index].id === star.id && players.length > 2 ? (turn.index + 1) % players.length : turn.index;
+  const writer = players[w];
 
   const submit = () => {
-    const w = input.trim();
-    if (!w) return;
-    const all = [...words, w];
+    const word = input.trim();
+    if (!word) return;
+    const all = [...words, word];
     setWords(all);
     setInput('');
+    turn.set(players[(w + 1) % players.length].id);
     sfx.tick();
     if (all.length < art.fragen.length) return;
     const p2 = fill('{p2}', star).p2;
@@ -46,8 +50,8 @@ export default function Zeitung() {
         <article className="sv-paper">
           <div className="mast">Gaudi-Zeitung</div>
           <div className="date">
-            <span>Ausgabe {newYear().getFullYear()}</span>
-            <span>Preis: 1 Bier</span>
+            <span>Ausgabe {vorsatzJahr()}</span>
+            <span>Preis: {settings.drinkMode ? '1 Bier' : '1 Apfelsaft'}</span>
           </div>
           <div className="headline">{show(print.titel)}</div>
           <div className="body">{show(print.text)}</div>

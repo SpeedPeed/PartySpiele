@@ -51,7 +51,7 @@ export default function ChaosAlarm() {
           </Button>
         </>
       )}
-      <p className="muted small">Die App muss offen und der Bildschirm an sein. In den letzten 2 Minuten des Jahres ist Ruhe.</p>
+      <p className="muted small">Die App muss offen und der Bildschirm an sein. Läuft gerade eine Uhr oder eine Geheimphase, wartet der Alarm. In den letzten 2 Minuten des Jahres ist Ruhe.</p>
     </div>
   );
 }

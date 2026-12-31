@@ -1,3 +1,4 @@
+import { jugendfrei } from './stufen';
 import type { Level, MixCard } from './types';
 import GAUDI_MIX_af_1 from './more/GAUDI_MIX.af-1';
 import GAUDI_MIX_af_2 from './more/GAUDI_MIX.af-2';
@@ -18,7 +19,7 @@ const G = (l: Level, t: string): MixCard => ({ t, l, type: 'gruppe' });
 const D = (l: Level, t: string): MixCard => ({ t, l, type: 'duell' });
 const F = (l: Level, t: string): MixCard => ({ t, l, type: 'frage' });
 
-export const GAUDI_MIX: MixCard[] = [
+export const GAUDI_MIX: MixCard[] = jugendfrei([
   // ───────────────────────── Stufe 1 – Harmlos ─────────────────────────
   // Aufgaben
   A(1, "{p}, imitiere {p2} beim Bestellen am Würstelstand. Erkennt die Runde nicht sofort, wer gemeint ist, nimm {s:2}."),
@@ -565,4 +566,4 @@ export const GAUDI_MIX: MixCard[] = [
   ...GAUDI_MIX_rvgd_1,
   ...GAUDI_MIX_rvgd_2,
   ...GAUDI_MIX_rvgd_3,
-];
+]);

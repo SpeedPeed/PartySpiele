@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PARANOIA } from '../data/paranoia';
-import { useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useDeck, useFill, usePrompts, useTurn } from '../lib/hooks';
 import { useStore, type Player } from '../lib/store';
+import { useBusy } from '../lib/pause';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
 import { Button, PassPhone, PlayerChip, PlayerPicker, PromptCard } from '../components/ui';
@@ -11,6 +12,8 @@ import './mixSpiele.css';
 type Phase = 'pass' | 'secret' | 'public' | 'flip' | 'kopf' | 'zahl';
 
 const PENALTY = 2;
+/** Kneifen kostet weniger als Kopf, aber nicht nichts – sonst wirft nie jemand die Münze. */
+const SKIP = 1;
 
 export default function Paranoia() {
   const items = usePrompts(PARANOIA, 'paranoia');
@@ -18,11 +21,12 @@ export default function Paranoia() {
   const fill = useFill();
   const { players, settings, addStat } = useStore();
 
-  const [idx, setIdx] = useState(0);
+  const turn = useTurn();
   const [phase, setPhase] = useState<Phase>('pass');
   const [question, setQuestion] = useState<{ text: string; l: Level } | null>(null);
   const [named, setNamed] = useState<string | null>(null);
   const [coinEnd, setCoinEnd] = useState(1800);
+  const [lastNamed, setLastNamed] = useState<string | null>(null);
   const [round, setRound] = useState(1);
   const flipT = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -30,10 +34,8 @@ export default function Paranoia() {
     if (flipT.current) clearTimeout(flipT.current);
   }, []);
 
-  const asker: Player | undefined = players[idx % players.length];
+  const asker: Player | null = turn.current;
   const target = players.find((p) => p.id === named) ?? null;
-
-  if (!asker) return null;
 
   const ready = () => {
     const q = draw();
@@ -44,7 +46,8 @@ export default function Paranoia() {
   };
 
   const nextPerson = () => {
-    setIdx((i) => (i + 1) % players.length);
+    turn.next();
+    setLastNamed(named);
     setRound((r) => r + 1);
     setPhase('pass');
     setNamed(null);
@@ -70,6 +73,9 @@ export default function Paranoia() {
     }, 2000);
   };
 
+  useBusy(phase === 'secret');
+
+  if (!asker) return null;
   if (phase === 'pass') return <PassPhone to={`${asker.avatar} ${asker.name}`} onReady={ready} hint="Nur du darfst die Frage lesen – psst! 🤫" />;
 
   if (phase === 'secret') {
@@ -78,10 +84,11 @@ export default function Paranoia() {
         <PromptCard kicker="🤫 Streng geheim" text={question?.text ?? 'Keine Fragen für diese Stufen.'} level={question?.l} color="#3dff6e" />
         <h3 className="center">Wen meinst du? Tippen!</h3>
         <PlayerPicker
-          players={players.filter((p) => p.id !== asker.id)}
+          players={players.filter((p) => p.id !== asker.id && (players.length < 4 || p.id !== lastNamed))}
           selected={named ? [named] : []}
           onToggle={(id) => setNamed((n) => (n === id ? null : id))}
         />
+        {players.length >= 4 && lastNamed && lastNamed !== asker.id && <p className="muted small center">{players.find((p) => p.id === lastNamed)?.name} war gerade dran und setzt aus.</p>}
         <Button
           big
           block
@@ -144,8 +151,15 @@ export default function Paranoia() {
           <Button big block color="yellow" onClick={flip}>
             🪙 Münzwurf wagen
           </Button>
-          <Button block color="ghost" onClick={nextPerson}>
-            Lieber nicht – weiter
+          <Button
+            block
+            color="ghost"
+            onClick={() => {
+              addStat(target.id, 'sips', SKIP);
+              nextPerson();
+            }}
+          >
+            Lieber nicht (+{SKIP})
           </Button>
         </>
       )}
@@ -169,7 +183,7 @@ export default function Paranoia() {
               nextPerson();
             }}
           >
-            🍻 Prost – nächste Person
+            Erledigt – nächste Person
           </Button>
         </>
       )}

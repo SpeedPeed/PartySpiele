@@ -1,3 +1,4 @@
+import { jugendfrei } from './stufen';
 import type { Prompt } from './types';
 import PFLICHT_x_1 from './more/PFLICHT.x-1';
 import PFLICHT_x_2 from './more/PFLICHT.x-2';
@@ -9,7 +10,7 @@ import PFLICHT_x_7 from './more/PFLICHT.x-7';
 import PFLICHT_x_8 from './more/PFLICHT.x-8';
 import PFLICHT_x_9 from './more/PFLICHT.x-9';
 
-export const PFLICHT: Prompt[] = [
+export const PFLICHT: Prompt[] = jugendfrei([
   { t: 'Imitiere {p2} so lange, bis jemand lacht – oder nimm {s:2}.', l: 1 },
   { t: 'Gurgle den Refrain deines Lieblingslieds mit einem Mund voll Wasser, bis jemand ihn errät – oder nimm {s:2}.', l: 1 },
   { t: 'Rede die nächsten zwei Runden nur noch in Reimen – oder nimm {s:3}.', l: 1 },
@@ -341,4 +342,4 @@ export const PFLICHT: Prompt[] = [
   ...PFLICHT_x_7,
   ...PFLICHT_x_8,
   ...PFLICHT_x_9,
-];
+]);

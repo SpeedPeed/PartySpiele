@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Button, PlayerChip, Seg } from '../components/ui';
 import { KATEGORIEN } from '../data/kategorien';
 import { between, getDeck } from '../lib/random';
+import { held, useBusy } from '../lib/pause';
 import { buzz, sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { useSipsFor } from './gameKit';
@@ -27,6 +28,7 @@ export default function Wortbombe() {
 
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const boomAt = useRef(0);
+  useBusy(phase === 'running');
 
   const cats = useMemo(() => [...KATEGORIEN, ...(custom.kategorien ?? []).map((p) => p.t)].filter(Boolean), [custom.kategorien]);
 
@@ -63,9 +65,17 @@ export default function Wortbombe() {
     sfx.powerup();
     buzz(60);
     const dur = between(15, 45) * 1000;
-    const t0 = Date.now();
+    let t0 = Date.now();
+    let last = t0;
     let alt = false;
     const loop = () => {
+      const now = Date.now();
+      if (held()) t0 += now - last;
+      last = now;
+      if (held()) {
+        timeoutRef.current = setTimeout(loop, 100);
+        return;
+      }
       const frac = (Date.now() - t0) / dur;
       if (frac >= 1) {
         explode();
@@ -179,7 +189,9 @@ export default function Wortbombe() {
                   player={p}
                   selected={loser === p.id}
                   onClick={() => {
-                    if (loser || !guard()) return;
+                    if (loser === p.id || !guard()) return;
+                    // Vertippt: der Eintrag wandert zur richtigen Person.
+                    if (loser) addStat(loser, 'sips', -PENALTY);
                     setLoser(p.id);
                     addStat(p.id, 'sips', PENALTY);
                     sfx.coin();

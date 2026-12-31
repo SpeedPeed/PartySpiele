@@ -1,0 +1,33 @@
+/* Nur für den Multi-Handy-Teil. */
+.online .tile, .online .panel, .online .chip, .online .score-row { overflow-wrap: anywhere; }
+.online .chip { max-width: 100%; min-width: 0; hyphens: auto; }
+.online button.card { display: flex; width: calc(100% - 24px); min-height: 150px; border: none; color: var(--ink); cursor: pointer; }
+.online .tiles .t-name { font-size: 9px; }
+
+/* Feste Höhe, damit Meldungen nie Knöpfe verschieben. */
+.on-status { position: sticky; top: calc(68px + var(--safe-top)); z-index: 40; height: 26px; line-height: 26px; padding: 0 12px; font-size: 18px; text-align: center; color: var(--muted); background: var(--panel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.on-status.warn { background: #3a1300; color: var(--orange); }
+.on-status.turn { background: var(--yellow); color: #2a1600; }
+.on-status .late { animation: on-late .7s steps(1); }
+@keyframes on-late { from { opacity: 0; } }
+
+.on-foot { position: sticky; bottom: 0; z-index: 20; margin: 0 -16px; padding: 8px 16px calc(4px + var(--safe-bottom)); background: linear-gradient(180deg, transparent, var(--bg) 14px); }
+.on-foot .btn { margin-bottom: 6px; overflow: hidden; }
+.on-foot .iconbtn { height: 60px; }
+.on-foot .on-fill { position: absolute; left: 0; bottom: 0; height: 8px; background: rgba(0, 0, 0, .45); transition: width .25s linear; }
+
+.on-react { display: flex; justify-content: center; gap: 8px; }
+.on-react button { flex: 0 1 56px; min-height: 44px; border: none; background: var(--panel2); font-size: 24px; cursor: pointer; box-shadow: 0 0 0 3px var(--shadow); }
+.on-react button:disabled { opacity: .4; }
+.on-fly { position: fixed; bottom: 80px; z-index: 250; pointer-events: none; text-align: center; font-size: 16px; opacity: 0; animation: on-fly 2.4s ease-out; }
+.on-fly b { display: block; font-size: 52px; line-height: 1.1; font-weight: normal; }
+@keyframes on-fly { 0% { opacity: 0; transform: none; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-62vh) rotate(8deg); } }
+
+.on-give { display: flex; overflow-x: auto; padding: 4px 0; }
+.on-give .chip { flex: none; }
+.on-gift { position: fixed; inset: 0; z-index: 260; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; border: none; background: rgba(5, 2, 15, .92); color: var(--ink); text-align: center; }
+
+/* Montagsmaler: alles Wichtige auf einem kleinen Schirm ohne Scrollen. */
+canvas.draw.on-canvas { width: min(100%, 42vh); margin: 0 auto; }
+.on-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.on-colors button { height: 34px; border: none; cursor: pointer; box-shadow: 0 0 0 3px var(--shadow); }

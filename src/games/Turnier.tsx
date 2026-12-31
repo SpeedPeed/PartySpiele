@@ -38,6 +38,8 @@ interface TState {
   teams: Team[];
   matches: Match[];
   counted: boolean;
+  /** Liga: Team, das bei Gleichstand das Stechen gewonnen hat. */
+  stechen?: string;
 }
 
 const KEY = 'gaudi-turnier';
@@ -209,7 +211,17 @@ function championOf(s: TState): string | null {
     return s.matches.find((m) => m.round === maxR)?.winner ?? null;
   }
   if (s.matches.some((m) => !m.winner)) return null;
-  return standings(s.teams, s.matches)[0]?.team.id ?? null;
+  const tied = tiedAtTop(s);
+  return tied.length ? (s.stechen ?? null) : (standings(s.teams, s.matches)[0]?.team.id ?? null);
+}
+
+/** Liga: Teams, die nach Siegen, Differenz und direktem Duell gleichauf vorne liegen (leer = klarer Sieg). */
+function tiedAtTop(s: TState): Team[] {
+  if (s.mode !== 'rr' || !s.matches.length || s.matches.some((m) => !m.winner)) return [];
+  const rows = standings(s.teams, s.matches);
+  const top = rows.filter((r) => r.wins === rows[0].wins && r.diff === rows[0].diff).map((r) => r.team);
+  const beatsAll = (t: Team) => top.every((o) => o === t || s.matches.some((m) => m.winner === t.id && (m.a === o.id || m.b === o.id)));
+  return top.some(beatsAll) ? [] : top;
 }
 
 function playable(m: Match) {
@@ -221,7 +233,7 @@ function playable(m: Match) {
 /* ------------------------------------------------------------------ */
 
 export default function Turnier() {
-  const { players, addStat } = useStore();
+  const { players, allPlayers, addStat } = useStore();
   const [tab, setTab] = useState<Tab>('turnier');
   const [st, setSt] = useState<TState>(load);
   const [newName, setNewName] = useState('');
@@ -250,7 +262,7 @@ export default function Turnier() {
   }, [champ]);
 
   const team = (id: string | null) => st.teams.find((t) => t.id === id);
-  const pById = (id: string) => players.find((p) => p.id === id);
+  const pById = (id: string) => allPlayers.find((p) => p.id === id);
   const memberNames = (t: Team) =>
     t.members
       .map(pById)
@@ -258,6 +270,7 @@ export default function Turnier() {
       .map((p) => `${p.avatar} ${p.name}`);
 
   const champion = championOf(st);
+  const tied = tiedAtTop(st);
   const totalRounds = st.matches.length ? Math.max(...st.matches.map((m) => m.round)) : 0;
   const nextMatch = st.matches
     .filter((m) => playable(m) && !m.winner)
@@ -331,7 +344,10 @@ export default function Turnier() {
     if (!openMatch || !selWinner) return;
     const updated = st.matches.map((m) => (m.id === openMatch.id ? { ...m, winner: selWinner, diff: selDiff || null } : m));
     const matches = st.mode === 'ko' ? deriveKO(updated) : updated;
-    const next: TState = { ...st, matches };
+    settle({ ...st, matches, stechen: undefined });
+  };
+
+  const settle = (next: TState) => {
     const ch = championOf(next);
     if (ch) {
       next.phase = 'done';
@@ -615,8 +631,8 @@ export default function Turnier() {
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.team.id} className={i === 0 && r.wins > 0 ? 'top' : ''}>
-                    <td>{i === 0 && r.wins > 0 ? '👑' : i + 1}</td>
+                  <tr key={r.team.id} className={(champion ? r.team.id === champion : i === 0 && r.wins > 0 && !tied.length) ? 'top' : ''}>
+                    <td>{champion && r.team.id === champion ? '👑' : i + 1}</td>
                     <td className="l">{r.team.name}</td>
                     <td>{r.played}</td>
                     <td>
@@ -630,6 +646,19 @@ export default function Turnier() {
             </table>
             <p className="muted small">Sortiert nach Siegen, dann {st.game === 'bierpong' ? 'Becher' : 'Differenz'}, dann direktem Duell.</p>
           </Panel>
+          {tied.length > 0 && !st.stechen && (
+            <Panel glow="yellow">
+              <h2>Stechen!</h2>
+              <p>Gleichstand an der Spitze. Diese Teams spielen es aus, bis zum ersten Treffer. Wer gewinnt?</p>
+              <div className="grid2">
+                {tied.map((t) => (
+                  <Button key={t.id} color="yellow" onClick={() => settle({ ...st, stechen: t.id })}>
+                    {t.name}
+                  </Button>
+                ))}
+              </div>
+            </Panel>
+          )}
           {rounds.map((r) => (
             <div key={r}>
               <h3>Spieltag {r}</h3>

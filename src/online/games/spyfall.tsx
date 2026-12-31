@@ -1,9 +1,10 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Confetti, Modal, Panel, Seg } from '../../components/ui';
 import { SPYFALL } from '../../data/spyfall';
-import { drawN, pick, shuffle } from '../../lib/random';
+import { drawN, pick, sample, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
-import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, VoteGrid, WaitingFor } from '../kit';
+import { BigTitle, Countdown, HostButton, MemberChip, Reactions, Scoreboard, SecretCard, VoteGrid, WaitingFor, Wette } from '../kit';
+import { each } from '../core';
 import type { Member, OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
 
 type Phase = 'setup' | 'play' | 'accuse' | 'final' | 'result';
@@ -16,6 +17,7 @@ interface Accusation {
   by: string;
   target: string;
   votes: Record<string, boolean>;
+  deadline: number;
 }
 interface Result {
   winner: 'spy' | 'civ';
@@ -29,6 +31,10 @@ interface S {
   opts: { minutes: number };
   round: number;
   loc: number;
+  /** Mögliche Orte dieser Runde, alphabetisch. */
+  choices: number[];
+  /** Tipps der Zuschauenden: welche Seite gewinnt? */
+  bets: Record<string, 'spy' | 'civ'>;
   spy: string;
   roles: Record<string, string>;
   info: Record<string, Info>;
@@ -55,11 +61,16 @@ type A =
   | { type: 'spyGuess'; loc: number }
   | { type: 'finalVote'; target: string }
   | { type: 'endTime' }
+  | { type: 'kick'; id: string }
+  | { type: 'bet'; on: string }
   | { type: 'next' };
 
 const MINUTES = [5, 8, 10];
 const FINAL_SECS = 90;
-const SPY_LEAVE_MS = 45000;
+const ACCUSE_SECS = 30;
+const CHOICES = 24;
+// Zusammen mit der Karenz im Raum 3 Minuten: So lang dauert ein Telefonat.
+const SPY_LEAVE_MS = 150_000;
 
 const hostId = (ctx: OnlineCtx) => ctx.players.find((p) => p.host)?.id;
 const presentIds = (ctx: OnlineCtx) => new Set(ctx.players.map((p) => p.id));
@@ -68,6 +79,8 @@ function startRound(s: S, ctx: OnlineCtx): S {
   const ids = ctx.players.map((p) => p.id);
   if (ids.length < 3) return s;
   const loc = SPYFALL.indexOf(drawN('online-spyfall', SPYFALL, 1)[0]);
+  const others = sample(SPYFALL.map((_, i) => i).filter((i) => i !== loc), CHOICES - 1);
+  const choices = [...others, loc].sort((a, b) => SPYFALL[a].ort.localeCompare(SPYFALL[b].ort, 'de'));
   const spy = pick(ids);
   const pool = shuffle(SPYFALL[loc].rollen);
   const roles: Record<string, string> = {};
@@ -81,6 +94,8 @@ function startRound(s: S, ctx: OnlineCtx): S {
     phase: 'play',
     round: s.round + 1,
     loc,
+    choices,
+    bets: {},
     spy,
     roles,
     info,
@@ -120,13 +135,14 @@ function resumeOrFinal(s: S, ctx: OnlineCtx): S {
   return { ...s, phase: 'play', accusation: null, paused: null, deadline: ctx.now + left };
 }
 
-function tryResolveAccusation(s: S, ctx: OnlineCtx): S {
+/** Verdacht: einstimmig oder gar nicht. Wer bis zum Ende der Zeit nicht abstimmt, sagt Nein. */
+export function tryResolveAccusation(s: S, ctx: OnlineCtx): S {
   const acc = s.accusation;
   if (s.phase !== 'accuse' || !acc) return s;
   const pres = presentIds(ctx);
   const voters = s.participants.filter((id) => id !== acc.target && pres.has(id));
   if (voters.some((id) => acc.votes[id] === false)) return resumeOrFinal(s, ctx);
-  if (!voters.length || !voters.every((id) => acc.votes[id] === true)) return s;
+  if (!voters.length || !voters.every((id) => acc.votes[id] === true)) return ctx.force || ctx.now >= acc.deadline ? resumeOrFinal(s, ctx) : s;
   // unanimous
   if (acc.target === s.spy) return finish(s, { winner: 'civ', reason: 'caught', accused: acc.target });
   return finish(s, { winner: 'spy', reason: 'framed', accused: acc.target });
@@ -170,7 +186,7 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
         ...s,
         phase: 'accuse',
         paused: Math.max(0, s.deadline - ctx.now),
-        accusation: { by: a.from, target: a.target, votes: { [a.from]: true } },
+        accusation: { by: a.from, target: a.target, votes: { [a.from]: true }, deadline: ctx.now + ACCUSE_SECS * 1000 },
         usedAccuse: [...s.usedAccuse, a.from],
       };
       return tryResolveAccusation(n, ctx);
@@ -181,9 +197,17 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
       return tryResolveAccusation({ ...s, accusation: { ...acc, votes: { ...acc.votes, [a.from]: !!a.yes } } }, ctx);
     }
     case 'spyGuess': {
-      if ((s.phase !== 'play' && s.phase !== 'accuse') || a.from !== s.spy || !(a.loc >= 0 && a.loc < SPYFALL.length)) return s;
+      if ((s.phase !== 'play' && s.phase !== 'accuse') || a.from !== s.spy || !s.choices.includes(a.loc)) return s;
       return finish(s, { winner: a.loc === s.loc ? 'spy' : 'civ', reason: a.loc === s.loc ? 'guessRight' : 'guessWrong', guess: a.loc });
     }
+    case 'bet':
+      if (s.phase === 'setup' || s.phase === 'result' || isPart || s.bets[a.from] || (a.on !== 'spy' && a.on !== 'civ')) return s;
+      return { ...s, bets: { ...s.bets, [a.from]: a.on } };
+    case 'kick':
+      if (!['play', 'accuse', 'final'].includes(s.phase)) return s;
+      if (a.id === s.spy) return finish(s, { winner: 'civ', reason: 'spyLeft' });
+      s = { ...s, participants: s.participants.filter((id) => id !== a.id) };
+      return s.accusation?.target === a.id ? resumeOrFinal(s, ctx) : s;
     case 'endTime':
       if (s.phase !== 'play' || !fromHost) return s;
       return toFinal(s, ctx);
@@ -202,7 +226,7 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
         return s;
       }
       if (s.phase === 'accuse') return tryResolveAccusation(s, ctx);
-      if (s.phase === 'final') return tryResolveFinal(s, ctx, !!s.finalDeadline && ctx.now >= s.finalDeadline);
+      if (s.phase === 'final') return tryResolveFinal(s, ctx, ctx.force || (!!s.finalDeadline && ctx.now >= s.finalDeadline));
       return s;
     }
   }
@@ -218,23 +242,23 @@ function asMember(id: string, s: S, players: Member[]): Member {
   return { id, ...i, host: false, joinedAt: 0 };
 }
 
-function SecretCard({ s, me }: { s: S; me: Member }) {
-  const [open, setOpen] = useState(true);
+/** Karte mit Ort und Rolle. Nur aufgedeckt steht darunter der Rate-Knopf für den Spion. */
+function LocationCard({ s, me, onGuess }: { s: S; me: Member; onGuess: () => void }) {
   const spy = me.id === s.spy;
   const loc = SPYFALL[s.loc];
   return (
-    <button
-      className="card"
-      style={{ '--cc': spy ? '#ff2e88' : '#19e3ff', width: '100%', cursor: 'pointer', minHeight: 150 } as CSSProperties}
-      onClick={() => {
-        sfx.card();
-        setOpen((o) => !o);
-      }}
+    <SecretCard
+      key={s.round}
+      color={spy ? '#ff2e88' : '#19e3ff'}
+      below={
+        spy && (
+          <Button color="pink" block onClick={onGuess}>
+            🕶️ Ich kenne den Ort!
+          </Button>
+        )
+      }
     >
-      <div className="card-kicker">{open ? 'Antippen zum Verdecken' : 'Antippen zum Aufdecken'}</div>
-      {!open ? (
-        <div className="card-emoji">🂠</div>
-      ) : spy ? (
+      {spy ? (
         <>
           <div className="card-emoji">🕶️</div>
           <div className="card-text pixel" style={{ fontSize: 16, color: 'var(--pink)' }}>
@@ -253,24 +277,24 @@ function SecretCard({ s, me }: { s: S; me: Member }) {
           </div>
         </>
       )}
-    </button>
+    </SecretCard>
   );
 }
 
-function LocationList({ round, onGuess }: { round: number; onGuess?: (i: number) => void }) {
+function LocationList({ choices, onGuess }: { choices: number[]; onGuess?: (i: number) => void }) {
   const [crossed, setCrossed] = useState<number[]>([]);
   const [confirm, setConfirm] = useState<number | null>(null);
-  useEffect(() => setCrossed([]), [round]);
   return (
     <>
       <div className="grid2">
-        {SPYFALL.map((l, i) => {
+        {choices.map((i) => {
+          const l = SPYFALL[i];
           const x = crossed.includes(i);
           return (
             <button
-              key={l.ort}
+              key={i}
               className="chip"
-              style={{ opacity: x ? 0.35 : 1, textDecoration: x ? 'line-through' : undefined, justifyContent: 'flex-start' }}
+              style={{ opacity: x ? 0.35 : 1, textDecoration: x ? 'line-through' : undefined, textAlign: 'left' }}
               onClick={() => {
                 sfx.click();
                 if (onGuess) setConfirm(i);
@@ -360,6 +384,17 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
         <BigTitle color="var(--cyan)">👀 Du schaust zu</BigTitle>
         <p className="center">Die Runde läuft – in der nächsten bist du dabei!</p>
         {s.phase === 'play' && <Countdown deadline={s.deadline} total={s.total} />}
+        <Wette
+          title="Wer gewinnt?"
+          fill={fill}
+          mine={s.bets[me.id]}
+          options={[
+            { value: 'spy', label: '🕶️ Der Spion' },
+            { value: 'civ', label: '🎉 Die Bürger' },
+          ]}
+          onPick={(on) => send({ type: 'bet', on })}
+        />
+        <Reactions />
       </div>
     );
   }
@@ -369,7 +404,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
     return (
       <div className="col">
         <Countdown deadline={s.deadline} total={s.total} />
-        <SecretCard s={s} me={me} />
+        <LocationCard s={s} me={me} onGuess={() => setMode('guess')} />
         <Panel>
           <div className="row">
             <span style={{ fontSize: 26 }}>🎤</span>
@@ -389,29 +424,24 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
           </>
         ) : mode === 'guess' ? (
           <>
-            <h3 className="center">Wo seid ihr? Tipp den Ort an:</h3>
-            <LocationList round={s.round} onGuess={(i) => send({ type: 'spyGuess', loc: i })} />
+            <h3 className="center">Tipp den Ort an:</h3>
+            <LocationList choices={s.choices} onGuess={(i) => send({ type: 'spyGuess', loc: i })} />
             <Button color="ghost" block onClick={() => setMode('none')}>
               Abbrechen
             </Button>
           </>
         ) : (
           <>
-            {iAmSpy && (
-              <Button color="pink" block big onClick={() => setMode('guess')}>
-                🕶️ Ich kenne den Ort!
-              </Button>
-            )}
             <Button color="yellow" block disabled={!canAccuse} onClick={() => setMode('accuse')}>
               {canAccuse ? '🚨 Verdacht melden' : '🚨 Verdacht schon verbraucht'}
             </Button>
-            <h3>Mögliche Orte {iAmSpy ? '(zum Abhaken)' : ''}</h3>
-            <LocationList round={s.round} />
             {isHost && (
               <Button color="ghost" small onClick={() => send({ type: 'endTime' })}>
                 ⏩ Zeit beenden → Schlussabstimmung
               </Button>
             )}
+            <h3>Mögliche Orte (antippen zum Abhaken)</h3>
+            <LocationList key={s.round} choices={s.choices} />
           </>
         )}
       </div>
@@ -431,7 +461,8 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
         <BigTitle color={m(acc.target).color}>
           {m(acc.target).avatar} {m(acc.target).name}
         </BigTitle>
-        <p className="center small">Nur wenn ALLE anderen zustimmen, wird enthüllt. Die Uhr steht so lange.</p>
+        <p className="center small">Nur wenn ALLE anderen zustimmen, wird enthüllt. Die Spielzeit steht so lange. Nicht abgestimmt = Nein.</p>
+        <Countdown deadline={acc.deadline} total={ACCUSE_SECS} />
         {me.id === acc.target ? (
           <p className="center">Du stehst am Pranger! Verteidige dich – laut! 🗣️</p>
         ) : mine === undefined ? (
@@ -447,11 +478,10 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
           <p className="center">Du hast {mine ? '👍 Ja' : '👎 Nein'} gesagt.</p>
         )}
         <WaitingFor players={voters.map(m)} done={Object.keys(acc.votes)} />
-        {iAmSpy && (
-          <>
-            <h3 className="center">Schnell – Ort raten?</h3>
-            <LocationList round={s.round} onGuess={(i) => send({ type: 'spyGuess', loc: i })} />
-          </>
+        {mode === 'guess' ? (
+          <LocationList choices={s.choices} onGuess={(i) => send({ type: 'spyGuess', loc: i })} />
+        ) : (
+          <LocationCard s={s} me={me} onGuess={() => setMode('guess')} />
         )}
       </div>
     );
@@ -517,7 +547,11 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
           ))}
       </div>
       <Panel glow="pink">
-        <p className="center">{spyWon ? fill('🍺 Alle Bürger trinken {s:2}!') : fill(`🍺 ${spyM.name} trinkt {s:3}!`)}</p>
+        <p className="center">
+          {spyWon
+            ? `Für alle Bürger: ${fill('{s:2}', s.participants.filter((id) => id !== s.spy).map(m))}!`
+            : `Für ${spyM.name}: ${fill('{s:3}', spyM)}!`}
+        </p>
       </Panel>
       <Scoreboard players={Object.keys(s.scores).map(m)} scores={s.scores} title="Punkte (Spion 2–4, Bürger 1)" />
       <HostButton isHost={isHost} onClick={() => send({ type: 'start' })}>
@@ -540,18 +574,38 @@ export const spyfall: OnlineGameDef<S, A> = {
   color: '#19e3ff',
   minPlayers: 3,
   rules: [
-    'Alle sehen am Handy denselben Ort und eine eigene Rolle – nur der Spion sieht „DU BIST DER SPION“.',
+    'Alle sehen am Handy nach dem Aufdecken denselben Ort und eine eigene Rolle – nur der Spion sieht „DU BIST DER SPION“.',
     'Reihum stellt man einer Person eine Frage zum Ort. Die Bürger wollen den Spion entlarven, ohne den Ort zu verraten.',
-    'Jeder darf einmal pro Runde „Verdacht melden“: Stimmen ALLE anderen zu, wird enthüllt. Unschuldig erwischt = Spion gewinnt.',
-    'Der Spion kann jederzeit „Ich kenne den Ort!“ drücken. Richtig = Sieg, falsch = Niederlage.',
+    'Jeder darf einmal pro Runde „Verdacht melden“: Stimmen ALLE anderen zu, wird enthüllt. 30 Sekunden Zeit, nicht abgestimmt = Nein. Unschuldig erwischt = Spion gewinnt.',
+    'Unter der aufgedeckten Spion-Karte steht „Ich kenne den Ort!“. Der Ort ist immer einer aus der Liste. Richtig = Sieg, falsch = Niederlage.',
     'Läuft die Zeit ab, wählt jeder, wer der Spion ist – die Mehrheit entscheidet.',
-    'Punkte: Spion 2 (4 bei erratenem Ort oder Falschbeschuldigung), jeder Bürger 1. Verlierer trinken.',
+    'Punkte: Spion 2 (4 bei erratenem Ort oder Falschbeschuldigung), jeder Bürger 1. Gewinnt der Spion: {s:2} für alle Bürger, sonst {s:3} für den Spion.',
+    'Wer zuschaut, darf wetten, welche Seite gewinnt.',
   ],
+  open: ['result'],
+  active: (s) => (s.phase === 'setup' || s.phase === 'result' ? [] : s.participants),
+  pending(s, players) {
+    const here = s.participants.filter((id) => players.some((p) => p.id === id));
+    if (s.phase === 'accuse' && s.accusation) return here.filter((id) => id !== s.accusation!.target && !(id in s.accusation!.votes));
+    return s.phase === 'final' ? here.filter((id) => !s.finalVotes[id]) : [];
+  },
+  bilanz(s) {
+    if (s.phase !== 'result' || !s.result) return null;
+    const civ = s.participants.filter((id) => id !== s.spy);
+    const spyWon = s.result.winner === 'spy';
+    return {
+      siege: each(spyWon ? [s.spy] : civ, 3),
+      strafen: spyWon ? each(civ, 2) : { [s.spy]: 3 },
+      geben: each(Object.keys(s.bets).filter((id) => s.bets[id] === s.result!.winner), 1),
+    };
+  },
   init: () => ({
     phase: 'setup',
     opts: { minutes: 8 },
     round: 0,
     loc: 0,
+    choices: [],
+    bets: {},
     spy: '',
     roles: {},
     info: {},

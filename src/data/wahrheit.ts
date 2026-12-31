@@ -1,3 +1,4 @@
+import { jugendfrei } from './stufen';
 import type { Prompt } from './types';
 import WAHRHEIT_x_1 from './more/WAHRHEIT.x-1';
 import WAHRHEIT_x_2 from './more/WAHRHEIT.x-2';
@@ -6,7 +7,7 @@ import WAHRHEIT_x_4 from './more/WAHRHEIT.x-4';
 import WAHRHEIT_x_5 from './more/WAHRHEIT.x-5';
 import WAHRHEIT_x_6 from './more/WAHRHEIT.x-6';
 
-export const WAHRHEIT: Prompt[] = [
+export const WAHRHEIT: Prompt[] = jugendfrei([
   { t: 'Was ist das Peinlichste, das du je in einem Gruppenchat gepostet hast?', l: 1 },
   { t: 'Welches Lied singst du heimlich unter der Dusche, würdest es aber nie zugeben?', l: 1 },
   { t: 'Was hältst du wirklich von {p2}s Musikgeschmack?', l: 1 },
@@ -337,4 +338,4 @@ export const WAHRHEIT: Prompt[] = [
   ...WAHRHEIT_x_4,
   ...WAHRHEIT_x_5,
   ...WAHRHEIT_x_6,
-];
+]);

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, PassPhone, PromptCard } from '../components/ui';
 import { RUECKWAERTS } from '../data/silvester';
-import { sips } from '../lib/format';
-import { useDeck } from '../lib/hooks';
+import { useDeck, useTurn } from '../lib/hooks';
 import { closeMic, openMic, playClip, reversed, stopClip } from '../lib/mic';
+import { useBusy } from '../lib/pause';
 import { audioContext, buzz, sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
+import { Erkannt, jubel, MicFehler, useBuchen, type Buchung } from './rundeKit';
 import './mixSpiele.css';
 
 const MAX_MS = 6000;
@@ -55,7 +56,7 @@ function Recorder({ onClip }: { onClip: (b: AudioBuffer) => void }) {
       setState('rec');
       buzz(40);
     } catch {
-      setErr('Kein Zugriff auf das Mikrofon. Erlaube es in den Browser-Einstellungen für diese Seite.');
+      setErr('mic');
       setState('idle');
     }
   };
@@ -65,7 +66,7 @@ function Recorder({ onClip }: { onClip: (b: AudioBuffer) => void }) {
       <Button big block silent color={state === 'rec' ? 'red' : 'green'} disabled={state === 'busy'} onClick={state === 'rec' ? () => rec.current?.stop() : start}>
         {state === 'rec' ? '■ Stopp' : state === 'busy' ? '…' : '● Aufnehmen'}
       </Button>
-      {err && <div className="notice">{err}</div>}
+      {err === 'mic' ? <MicFehler /> : err && <div className="notice">{err}</div>}
     </>
   );
 }
@@ -74,15 +75,18 @@ type Phase = 'pass' | 'record' | 'imitate' | 'result' | 'done';
 
 export default function Rueckwaerts() {
   const draw = useDeck('rueckwaerts', RUECKWAERTS);
-  const { players, settings, addStat } = useStore();
-  const [idx, setIdx] = useState(0);
+  const { players } = useStore();
+  const buchen = useBuchen();
+  const turn = useTurn();
   const [phase, setPhase] = useState<Phase>('pass');
   const [phrase, setPhrase] = useState(() => draw() ?? '');
   const [orig, setOrig] = useState<AudioBuffer | null>(null);
   const [copy, setCopy] = useState<AudioBuffer | null>(null);
   const [won, setWon] = useState(false);
-  const one = players[idx % players.length];
-  const two = players[(idx + 1) % players.length];
+  const [booked, setBooked] = useState<Buchung>([]);
+  const one = players[turn.index];
+  const two = players[(turn.index + 1) % players.length];
+  useBusy(phase === 'record' || phase === 'imitate');
 
   useEffect(() => stopClip, []);
 
@@ -92,12 +96,8 @@ export default function Rueckwaerts() {
   const finish = (ok: boolean) => {
     stopClip();
     setWon(ok);
-    if (ok) sfx.fanfare();
-    else {
-      sfx.fail();
-      addStat(one.id, 'sips', 2);
-      addStat(two.id, 'sips', 2);
-    }
+    setBooked(ok ? [] : buchen(players.map((p) => ({ p, n: 1 }))));
+    jubel(ok);
     setPhase('done');
   };
 
@@ -137,7 +137,7 @@ export default function Rueckwaerts() {
       {phase === 'result' && copy && (
         <>
           <h2 className="center">Was sagt {two.name} da?</h2>
-          <p className="center">Die App hat die Kopie umgedreht. Die Runde rät den Satz.</p>
+          <p className="center">Die App hat die Kopie umgedreht. Die Runde rät laut, {one.name} entscheidet, ob es stimmt.</p>
           <Button big block silent color="yellow" onClick={() => playClip(reversed(copy))}>
             ▶ Abspielen
           </Button>
@@ -155,9 +155,7 @@ export default function Rueckwaerts() {
       {phase === 'done' && orig && copy && (
         <>
           <PromptCard kicker="Der Satz war" text={phrase} color="#19e3ff" />
-          <div className="notice">
-            {won ? `${one.name} und ${two.name} verteilen je ${sips(2, settings.drinkMode)}.` : `${one.name} und ${two.name} nehmen je ${sips(2, settings.drinkMode)}.`}
-          </div>
+          <Erkannt ok={won} actors={[one, two]} booked={booked} />
           <div className="grid2">
             <Button silent color="cyan" onClick={() => playClip(orig)}>
               ▶ Original
@@ -172,7 +170,7 @@ export default function Rueckwaerts() {
             color="green"
             onClick={() => {
               stopClip();
-              setIdx((i) => i + 1);
+              turn.next();
               setPhrase(draw() ?? '');
               setPhase('pass');
             }}

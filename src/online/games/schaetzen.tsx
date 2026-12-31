@@ -5,7 +5,8 @@ import type { EstimateQuestion } from '../../data/types';
 import { drawN } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, Scoreboard, TextAnswer, WaitingFor } from '../kit';
-import type { OnlineGameDef, OnlineViewProps } from '../types';
+import { each, finalBilanz } from '../core';
+import type { Member, OnlineGameDef, OnlineViewProps } from '../types';
 import { FinalScreen, OptionRow, RoundHeader, SetupScreen, addScores, allDone, fmtNum, parseNumber, useOnChange, useTickingSeconds } from './shared';
 
 const SECONDS = 30;
@@ -31,7 +32,7 @@ interface S {
 
 type A = { type: 'start'; rounds: number } | { type: 'answer'; v: number } | { type: 'next' } | { type: 'again' };
 
-function reveal(s: S): S {
+function reveal(s: S, players: Member[]): S {
   const q = s.qs[s.idx];
   const results: Result[] = Object.entries(s.answers)
     .map(([id, v]) => ({ id, v, diff: Math.abs(v - q.a) }))
@@ -44,6 +45,9 @@ function reveal(s: S): S {
     const worst = results[results.length - 1].diff;
     if (results.length > 1 && worst > best) farthest = results.filter((r) => r.diff === worst).map((r) => r.id);
   }
+  // Wer nichts tippt, liegt am weitesten daneben. Sonst wäre Schweigen billiger als Mitspielen.
+  const silent = players.filter((p) => !p.offline && s.answers[p.id] === undefined).map((p) => p.id);
+  if (silent.length) farthest = silent;
   return { ...s, phase: 'reveal', results, gained, farthest, scores: addScores(s.scores, gained) };
 }
 
@@ -77,7 +81,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
         players={players}
         intro={
           <>
-            Alle schätzen dieselbe Frage. Am nächsten dran: <b>3 Punkte</b> (exakt: <b>5</b>). Am weitesten daneben: {fill('{s:2}')}!
+            Alle schätzen dieselbe Frage. Am nächsten dran: <b>3 Punkte</b> (exakt: <b>5</b>). Am weitesten daneben oder nichts getippt: {fill('{s:2}')}!
           </>
         }
         onStart={() => send({ type: 'start', rounds })}
@@ -89,6 +93,8 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
   if (s.phase === 'final') return <FinalScreen players={players} scores={s.scores} me={me} isHost={isHost} fill={fill} onAgain={() => send({ type: 'again' })} title="Schätzmeister" unit=" P" />;
 
   const unit = q.unit ? ' ' + q.unit : '';
+  // Jahreszahlen ohne Tausender-Trennung
+  const num = (n: number) => fmtNum(n, !(!q.unit && /jahr/i.test(q.q)));
 
   if (s.phase === 'answer') {
     const mine = s.answers[me.id];
@@ -122,7 +128,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
           </>
         ) : (
           <p className="center">
-            Deine Schätzung: <b style={{ color: 'var(--yellow)' }}>{fmtNum(mine)}{unit}</b> 🔒
+            Deine Schätzung: <b style={{ color: 'var(--yellow)' }}>{num(mine)}{unit}</b> 🔒
           </p>
         )}
         <WaitingFor players={players} done={Object.keys(s.answers)} />
@@ -132,7 +138,8 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
 
   // reveal
   const name = (id: string) => players.find((p) => p.id === id);
-  const far = s.farthest.map((id) => name(id)?.name ?? '?');
+  const far = s.farthest.flatMap((id) => name(id) ?? []);
+  const silent = far.some((p) => s.answers[p.id] === undefined);
   return (
     <div className="col">
       <RoundHeader round={s.idx + 1} total={s.qs.length} label="Auflösung" />
@@ -142,7 +149,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
       <div className="center muted small">Richtige Antwort</div>
       <div className="center">
         <span className="big-num" style={{ fontSize: 34 }}>
-          {fmtNum(q.a)}
+          {num(q.a)}
         </span>
         {unit && <span style={{ fontSize: 26, color: 'var(--yellow)' }}>{unit}</span>}
       </div>
@@ -153,23 +160,27 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
           const isFar = s.farthest.includes(r.id);
           return (
             <div className="score-row" key={r.id} style={{ outline: r.id === me.id ? '3px solid var(--cyan)' : undefined }}>
-              <span className="rank">{pts ? (r.diff === 0 ? '🎯' : '🥇') : isFar ? '🍺' : `${i + 1}.`}</span>
+              <span className="rank">{pts ? (r.diff === 0 ? '🎯' : '🥇') : isFar ? '🙈' : `${i + 1}.`}</span>
               <span style={{ fontSize: 22 }}>{p?.avatar ?? '👻'}</span>
               <div className="grow">
                 <div>{p?.name ?? 'Weg'}</div>
                 <div className="muted small">
-                  {fmtNum(r.v)}
+                  {num(r.v)}
                   {unit} · {r.diff === 0 ? 'EXAKT!' : `±${fmtNum(r.diff)}`}
                 </div>
               </div>
-              <span className="val">{pts ? `+${pts}` : isFar ? fill('{s:2}') : ''}</span>
+              <span className="val">{pts ? `+${pts}` : isFar ? fill('{s:2}', p) : ''}</span>
             </div>
           );
         })}
         {!s.results.length && <p className="center muted">Keiner hat geschätzt … feig! 🐔</p>}
       </div>
-      {far.length > 0 && <BigTitle color="var(--pink)">{far.join(' & ')}: {fill('{s:2}')}! 🍺</BigTitle>}
-      {s.answers[me.id] === undefined && <div className="notice center">Nix geschätzt? Oida … {fill('{s:1}')}!</div>}
+      {far.length > 0 && (
+        <BigTitle color="var(--pink)">
+          {far.map((p) => p.name).join(' & ')}: {silent ? 'nix geschätzt, ' : ''}
+          {fill('{s:2}', far)}!
+        </BigTitle>
+      )}
       <Scoreboard players={players} scores={s.scores} title="Punktestand" />
       <HostButton isHost={isHost} onClick={() => send({ type: 'next' })}>
         {s.idx + 1 >= s.qs.length ? '🏁 Zum Finale' : 'Nächste Frage ▶'}
@@ -188,9 +199,13 @@ export const schaetzen: OnlineGameDef<S, A> = {
   rules: [
     'Alle bekommen dieselbe Schätzfrage und tippen eine Zahl ein (Komma oder Punkt erlaubt) – 30 Sekunden.',
     'Wer am nächsten dran ist, bekommt 3 Punkte – exakt getroffen sogar 5.',
-    'Wer am weitesten daneben liegt, trinkt 2.',
-    'Nach allen Runden gewinnt der Schätzmeister, der Letzte trinkt 3.',
+    'Am weitesten daneben: {s:2}. Wer gar nichts tippt, gilt als am weitesten daneben – dann kommen die anderen davon.',
+    'Nach allen Runden steht der Schätzmeister fest, für den letzten Platz gibt’s {s:3}.',
   ],
+  auto: { phase: 'reveal', secs: 15 },
+  open: ['reveal', 'final'],
+  pending: (s, players) => (s.phase === 'answer' ? players.filter((p) => s.answers[p.id] === undefined).map((p) => p.id) : []),
+  bilanz: (s, players) => (s.phase === 'final' ? finalBilanz(s.scores, players) : s.phase === 'reveal' ? { strafen: each(s.farthest, 2) } : null),
   init: () => ({ phase: 'setup', rounds: 8, qs: [], idx: 0, deadline: 0, answers: {}, results: [], gained: {}, farthest: [], scores: {} }),
   reduce(s, a, ctx) {
     switch (a.type) {
@@ -206,10 +221,10 @@ export const schaetzen: OnlineGameDef<S, A> = {
         const v = Number(a.v);
         if (!Number.isFinite(v)) return s;
         const next = { ...s, answers: { ...s.answers, [a.from]: v } };
-        return allDone(ctx.players, Object.keys(next.answers)) ? reveal(next) : next;
+        return allDone(ctx.players, Object.keys(next.answers)) ? reveal(next, ctx.players) : next;
       }
       case 'tick':
-        if (s.phase === 'answer' && (ctx.now >= s.deadline || allDone(ctx.players, Object.keys(s.answers)))) return reveal(s);
+        if (s.phase === 'answer' && (ctx.force || ctx.now >= s.deadline || allDone(ctx.players, Object.keys(s.answers)))) return reveal(s, ctx.players);
         return s;
       case 'next':
         if (s.phase !== 'reveal') return s;

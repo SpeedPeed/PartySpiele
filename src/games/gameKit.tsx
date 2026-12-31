@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, newDeck, PlayingCard, type PlayingCardData } from '../components/ui';
+import { Button, newDeck, PlayingCard, TimerBar, type PlayingCardData } from '../components/ui';
 import { sips } from '../lib/format';
+import { useCountdown } from '../lib/hooks';
 import { shuffle } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
-import { useStore, type Player } from '../lib/store';
+import { JOKERS, useStore, type Player } from '../lib/store';
 
 /** Gemischter Stapel aus n × 52 Karten. */
 export function freshDeck(n = 1): PlayingCardData[] {
@@ -52,25 +53,66 @@ export function FlipCard({ card, flipKey, big, small, hidden }: { card: PlayingC
   );
 }
 
-/** Button zum Eintragen einer Strafe in die Statistik (einmalig). */
-export function LogSipsButton({ player, n, label }: { player: Player | null | undefined; n: number; label?: string }) {
-  const { addStat } = useStore();
-  const [done, setDone] = useState(false);
-  if (!player || n <= 0) return null;
+/** Uhr für Aufgaben mit Zeitangabe. Pro Karte über `key` neu anlegen. */
+export function TaskTimer({ secs }: { secs: number }) {
+  const timer = useCountdown(
+    secs,
+    () => {
+      sfx.buzzer();
+      buzz([200, 80, 200]);
+    },
+    { tick: true },
+  );
+  if (!timer.running && timer.left > 0)
+    return (
+      <Button block small color="purple" onClick={() => timer.start()}>
+        ⏱ {secs} Sekunden starten
+      </Button>
+    );
+  return (
+    <div>
+      <div className={'gx-timer-num' + (timer.left <= 5 ? ' pulse' : '')}>{timer.left === 0 ? 'ZEIT!' : timer.left + 's'}</div>
+      <TimerBar left={timer.left} total={secs} />
+    </div>
+  );
+}
+
+/** Joker: Karte tauschen, ohne Strafe und ohne Kommentar. */
+export function JokerButton({ player, onSwap }: { player: Player; onSwap: () => void }) {
+  const { jokers, spendJoker } = useStore();
+  const left = Math.max(0, JOKERS - (jokers[player.id] ?? 0));
   return (
     <Button
+      block
       small
-      color={done ? 'ghost' : 'yellow'}
-      disabled={done}
-      silent
+      color="ghost"
+      disabled={!left}
       onClick={() => {
-        sfx.coin();
-        buzz(20);
-        addStat(player.id, 'sips', n);
-        setDone(true);
+        spendJoker(player.id);
+        onSwap();
       }}
     >
-      {done ? '✔ Notiert' : label ?? `📝 ${player.name} +${n}`}
+      {left ? `🃏 Andere Karte, ohne Strafe (noch ${left})` : `🃏 ${player.name} hat keinen Joker mehr`}
     </Button>
+  );
+}
+
+/** Zahl von 0 bis max mit einem Tipp wählen. */
+export function NumberPick({ max, value, onChange, label }: { max: number; value: number | null; onChange: (n: number) => void; label: string }) {
+  return (
+    <div className="num-pick" role="group" aria-label={label}>
+      {Array.from({ length: max + 1 }, (_, n) => (
+        <button
+          key={n}
+          className={n === value ? 'on' : ''}
+          onClick={() => {
+            sfx.click();
+            onChange(n);
+          }}
+        >
+          {n}
+        </button>
+      ))}
+    </div>
   );
 }

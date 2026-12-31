@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Level, Prompt } from '../data/types';
 import { useStore, type CustomKey, type Player } from './store';
 import { fill, type Filled } from './format';
 import { getDeck } from './random';
+import { held, useBusy } from './pause';
 import { sfx } from './sound';
 
 /** Built-in prompts plus the user's own, filtered by the selected levels. */
@@ -32,15 +33,55 @@ export function useFill() {
   );
 }
 
-/** Rotates through the player list. */
-export function useTurn() {
+/** Wie useState, aber übersteht Spielwechsel und Neuladen. */
+export function useStored<T>(key: string, init: T): [T, Dispatch<SetStateAction<T>>] {
+  const [v, setV] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? (JSON.parse(raw) as T) : init;
+    } catch {
+      return init;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(v));
+    } catch {
+      /* kein Speicher: gilt nur für diese Sitzung */
+    }
+  }, [key, v]);
+  return [v, setV];
+}
+
+const TURN_KEY = 'gaudi-turn';
+
+/**
+ * Wer ist dran? Das nächste Spiel beginnt bei der Person nach der letzten, nicht immer bei der ersten.
+ * Merkt sich die Person statt der Position, damit Nachzügler und Pausen die Reihe nicht verschieben.
+ */
+export function useTurn(startId?: string) {
   const { players } = useStore();
-  const [idx, setIdx] = useState(0);
-  const current = players.length ? players[idx % players.length] : null;
-  const next = useCallback(() => setIdx((i) => (players.length ? (i + 1) % players.length : 0)), [players.length]);
-  const random = useCallback(() => setIdx(players.length ? Math.floor(Math.random() * players.length) : 0), [players.length]);
-  const set = useCallback((id: string) => setIdx(Math.max(0, players.findIndex((p) => p.id === id))), [players]);
-  return { current, next, random, set, index: idx };
+  const len = players.length;
+  const [seat, setSeat] = useState(() => {
+    if (startId && players.some((p) => p.id === startId)) return { id: startId, idx: players.findIndex((p) => p.id === startId) };
+    const last = players.findIndex((p) => p.id === sessionStorage.getItem(TURN_KEY));
+    const idx = len ? (last + 1) % len : 0;
+    return { id: players[idx]?.id ?? '', idx };
+  });
+  const found = players.findIndex((p) => p.id === seat.id);
+  const index = found >= 0 ? found : len ? seat.idx % len : 0;
+  const current = players[index] ?? null;
+
+  useEffect(() => {
+    if (current) sessionStorage.setItem(TURN_KEY, current.id);
+  }, [current]);
+
+  const go = useCallback((i: number) => len && setSeat({ id: players[i % len].id, idx: i % len }), [players, len]);
+  // Ist die Person am Zug weg, sitzt auf ihrem Platz schon die nächste.
+  const next = useCallback(() => go(index + 1), [go, index]);
+  const random = useCallback(() => go(len > 1 ? index + 1 + Math.floor(Math.random() * (len - 1)) : 0), [go, index, len]);
+  const set = useCallback((id: string) => go(Math.max(0, players.findIndex((p) => p.id === id))), [go, players]);
+  return { current, next, random, set, index };
 }
 
 /** Countdown timer in seconds. Calls onEnd once when reaching 0. */
@@ -51,9 +92,15 @@ export function useCountdown(seconds: number, onEnd?: () => void, opts: { tick?:
   endRef.current = onEnd;
   const deadline = useRef(0);
 
+  useBusy(running);
+
   useEffect(() => {
     if (!running) return;
+    let last = Date.now();
     const iv = setInterval(() => {
+      const now = Date.now();
+      if (held()) deadline.current += now - last;
+      last = now;
       const l = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
       setLeft((prev) => {
         if (l !== prev && opts.tick && l > 0 && l <= 5) sfx.tick();

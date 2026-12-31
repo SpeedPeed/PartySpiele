@@ -1,104 +1,155 @@
 import { useState } from 'react';
 import { AUFTRAEGE } from '../data/neueSpiele';
-import type { Level } from '../data/types';
-import { useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useDeck, useFill, usePrompts, useStored } from '../lib/hooks';
+import { useBusy } from '../lib/pause';
 import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
 import './mixSpiele.css';
+import { WhoDrinks } from '../components/RoundSheet';
 import { Button, Confetti, PassPhone, PlayerChip, PromptCard } from '../components/ui';
+import { MISSION_KEY, type Mission, type MissionState } from './missionen';
 
-type Mission = { text: string; l: Level };
+type Step =
+  | { kind: 'pass' | 'read'; id: string }
+  /** Ergebnis zuerst zeigen, dann erst das Handy weitergeben. */
+  | { kind: 'result'; id: string; caught: boolean; old: Mission };
 
-/** Jede Person bekommt heimlich eine Mission. Erfüllt = Schlucke verteilen, erwischt = selbst trinken. */
+/** Läuft im Hintergrund über den ganzen Abend: Aufträge überleben Spielwechsel und Neuladen. */
 export default function Geheimauftrag() {
   const items = usePrompts(AUFTRAEGE);
   const draw = useDeck('geheimauftrag', items);
   const fill = useFill();
   const { players, settings, addStat } = useStore();
 
-  const [missions, setMissions] = useState<Record<string, Mission>>({});
-  const [score, setScore] = useState<Record<string, number>>({});
-  // Wer noch (neu) einen Auftrag bekommen muss – zu Beginn alle.
-  const [queue, setQueue] = useState<string[]>(() => players.map((p) => p.id));
-  const [reading, setReading] = useState(false);
+  const [state, setState] = useStored<MissionState>(MISSION_KEY, { missions: {}, score: {} });
+  const { missions, score } = state;
+  const [step, setStep] = useState<Step | null>(null);
   const [party, setParty] = useState(0);
-  const [log, setLog] = useState('');
+  useBusy(step?.kind === 'read');
 
-  const dealing = players.find((p) => p.id === queue[0]);
+  const running = Object.keys(missions).length > 0;
+  // Zu Beginn alle, später nur Nachzügler.
+  const missing = players.find((p) => !missions[p.id]);
+  const who = players.find((p) => p.id === step?.id);
 
-  if (dealing) {
-    if (!reading)
-      return (
-        <PassPhone
-          to={`${dealing.avatar} ${dealing.name}`}
-          hint="Dein Geheimauftrag kommt – niemand darf mitlesen! 🕵️"
-          onReady={() => {
+  const pass = (id: string) => setStep({ kind: 'pass', id });
+
+  if (step && who && step.kind === 'pass')
+    return (
+      <PassPhone
+        to={`${who.avatar} ${who.name}`}
+        hint="Geheimauftrag! Niemand darf mitlesen."
+        onReady={() => {
+          if (!missions[who.id]) {
             const m = draw();
-            setMissions((ms) => ({ ...ms, [dealing.id]: { text: m ? fill(m.t, dealing).text : 'Keine Aufträge für diese Stufen.', l: m?.l ?? 1 } }));
-            setReading(true);
-            sfx.card();
-          }}
-        />
-      );
-    const m = missions[dealing.id];
+            setState((s) => ({ ...s, missions: { ...s.missions, [who.id]: { text: m ? fill(m.t, who).text : 'Keine Aufträge für diese Stufen.', l: m?.l ?? 1 } } }));
+          }
+          setStep({ kind: 'read', id: who.id });
+          sfx.card();
+        }}
+      />
+    );
+
+  if (step && who && step.kind === 'read' && missions[who.id]) {
+    const m = missions[who.id];
     return (
       <div className="screen">
         <PromptCard kicker="🕵️ Streng geheim" text={m.text} level={m.l} color="#a64dff" />
-        <div className="notice">Erledige das irgendwann heute – aber so, dass es niemand merkt!</div>
+        <div className="notice">Erledige das irgendwann heute, ohne dass es wer merkt. Nachlesen geht jederzeit.</div>
         <Button
           big
           block
           color="green"
           onClick={() => {
-            setReading(false);
-            setQueue((q) => q.slice(1));
+            const next = players.find((p) => !missions[p.id]);
+            if (next) pass(next.id);
+            else setStep(null);
             sfx.whoosh();
           }}
         >
-          Gemerkt – Handy weiter ▶
+          Gemerkt ▶
         </Button>
       </div>
     );
   }
 
+  if (step && who && step.kind === 'result')
+    return (
+      <div className="screen">
+        <Confetti fire={party} />
+        <PromptCard kicker={step.caught ? '🚨 Erwischt' : '✅ Auftrag erfüllt'} text={step.old.text} level={step.old.l} color={step.caught ? '#ff5f5f' : '#3dff6e'} />
+        <div className="notice">
+          {step.caught ? `${who.name} nimmt ${sips(2, settings.drinkMode && !who.noAlcohol)}.` : `${who.name} verteilt ${sips(3, settings.drinkMode)}.`}
+        </div>
+        {!step.caught && <WhoDrinks />}
+        <Button big block color="green" onClick={() => pass(who.id)}>
+          Neuer Auftrag für {who.name} ▶
+        </Button>
+      </div>
+    );
+
+  if (!running)
+    return (
+      <div className="screen centered center">
+        <div className="avatar-big">🕵️</div>
+        <h2>Jede Person bekommt einen Geheimauftrag</h2>
+        <p>Danach spielt ihr ganz normal weiter. Die Aufträge laufen den ganzen Abend, das 🕵️ oben bringt euch hierher zurück.</p>
+        <Button big block color="purple" onClick={() => missing && pass(missing.id)}>
+          Aufträge austeilen ▶
+        </Button>
+      </div>
+    );
+
   const done = (id: string, caught: boolean) => {
-    const p = players.find((x) => x.id === id);
-    if (!p) return;
+    const old = missions[id];
+    if (!old) return;
     if (caught) {
       sfx.fail();
       buzz([80, 40, 80]);
       addStat(id, 'sips', 2);
-      setLog(`🚨 ${p.name} wurde erwischt und nimmt ${sips(2, settings.drinkMode && !p.noAlcohol)}. Neuer Auftrag!`);
     } else {
       sfx.fanfare();
       setParty((n) => n + 1);
-      setScore((s) => ({ ...s, [id]: (s[id] ?? 0) + 1 }));
       addStat(id, 'points', 1);
-      setLog(`✅ ${p.name} hat den Auftrag erfüllt – ${p.name} verteilt ${sips(3, settings.drinkMode)}.`);
     }
-    setQueue([id]);
+    setState((s) => {
+      const rest = { ...s.missions };
+      delete rest[id];
+      return { missions: rest, score: caught ? s.score : { ...s.score, [id]: (s.score[id] ?? 0) + 1 } };
+    });
+    setStep({ kind: 'result', id, caught, old });
   };
 
   return (
     <div className="screen">
-      <Confetti fire={party} />
       <h2 className="center">🕵️ Agenten im Einsatz</h2>
-      <p className="muted small center">Handy in die Mitte. Wer verdächtig wirkt, wird angeklagt: Wer zu Recht beschuldigt, sieht sich den Auftrag an – falscher Verdacht kostet {sips(1, settings.drinkMode)}.</p>
-      {log && <div className="notice">{log}</div>}
-      {players.map((p) => (
-        <div key={p.id} className="row" style={{ justifyContent: 'space-between', gap: 6 }}>
-          <PlayerChip player={p} extra={<b>★{score[p.id] ?? 0}</b>} />
-          <span className="row" style={{ gap: 6, flexShrink: 0 }}>
-            <Button small color="green" onClick={() => done(p.id, false)}>
-              ✅ Erfüllt
-            </Button>
-            <Button small color="red" onClick={() => done(p.id, true)}>
-              🚨 Erwischt
-            </Button>
-          </span>
-        </div>
-      ))}
+      <p className="muted small center">
+        Spielt einfach weiter. Wer ertappt wird, tippt auf „Erwischt“. Falscher Verdacht kostet {sips(1, settings.drinkMode)}.
+      </p>
+      {missing && (
+        <Button block color="purple" onClick={() => pass(missing.id)}>
+          Auftrag für {missing.name} ▶
+        </Button>
+      )}
+      {players
+        .filter((p) => missions[p.id])
+        .map((p) => (
+          <div key={p.id} className="list-item" style={{ flexWrap: 'wrap' }}>
+            <PlayerChip player={p} extra={<b>★{score[p.id] ?? 0}</b>} />
+            <span className="row" style={{ gap: 4, marginLeft: 'auto' }}>
+              <Button small color="ghost" onClick={() => pass(p.id)}>
+                Lesen
+              </Button>
+              <Button small color="green" onClick={() => done(p.id, false)}>
+                Erfüllt
+              </Button>
+              <Button small color="red" onClick={() => done(p.id, true)}>
+                Erwischt
+              </Button>
+            </span>
+          </div>
+        ))}
     </div>
   );
 }

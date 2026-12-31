@@ -1,10 +1,12 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { WhoDrinks } from '../components/RoundSheet';
 import { Button, Confetti, Modal, PlayerChip, Rich, RANK_NAME, rankLabel, type PlayingCardData } from '../components/ui';
 import { RING_OF_FIRE, RING_OF_FIRE_HARMLOS, type RofCard } from '../data/ringOfFire';
-import { useFill, useTurn } from '../lib/hooks';
+import { useFill, useStored, useTurn } from '../lib/hooks';
 import { buzz, sfx } from '../lib/sound';
 import { useStore, type Player } from '../lib/store';
-import { FlipCard, freshDeck } from './gameKit';
+import { FlipCard, freshDeck, useSipsFor } from './gameKit';
+import { Notiert, useBuchen, useTapLock, Weiterspielen, type Buchung } from './rundeKit';
 import './arcadeGames.css';
 
 /** Rang aus den Daten ('Ass', '2'..'10', 'Bube', 'Dame', 'König' – auch A/J/Q/K etc.) → 2..14 */
@@ -37,7 +39,21 @@ interface Drawn {
   text: string;
   by: Player | null;
   kings: number;
+  booked: Buchung;
 }
+
+/** Karten, deren Wirkung bleibt. Hausregeln sammeln sich an, alle anderen löst die nächste gleiche Karte ab. */
+const DAUER: Record<number, string> = { 5: '👍', 8: '🤝', 11: '📜', 12: '❓' };
+interface Rolle {
+  n: number;
+  rank: number;
+  title: string;
+  by: string;
+  /** Kumpan:in (Personen-ID) oder Text der Hausregel. */
+  extra: string;
+}
+
+const KEY = 'gaudi-rof-';
 
 export default function RingOfFire() {
   const { settings, players } = useStore();
@@ -45,17 +61,32 @@ export default function RingOfFire() {
   const turn = useTurn();
   const rules = useMemo(() => buildRules(settings.drinkMode ? RING_OF_FIRE : RING_OF_FIRE_HARMLOS), [settings.drinkMode]);
 
-  const [deck, setDeck] = useState<PlayingCardData[]>(() => freshDeck());
-  const [drawn, setDrawn] = useState<Drawn | null>(null);
-  const [n, setN] = useState(0);
-  const [kings, setKings] = useState(0);
+  const sipsFor = useSipsFor();
+  const buchen = useBuchen();
+  const free = useTapLock();
+
+  const [init] = useState(() => freshDeck());
+  const [deck, setDeck] = useStored<PlayingCardData[]>(KEY + 'deck', init);
+  const [drawn, setDrawn] = useStored<Drawn | null>(KEY + 'drawn', null);
+  const [n, setN] = useStored(KEY + 'n', 0);
+  const [kings, setKings] = useStored(KEY + 'kings', 0);
+  const [rollen, setRollen] = useStored<Rolle[]>(KEY + 'rollen', []);
+  const [ask, setAsk] = useState(n > 0 && kings < 4 && deck.length > 0);
   const [finale, setFinale] = useState(false);
   const [confetti, setConfetti] = useState(0);
   const [showRules, setShowRules] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
 
+  // Der gespeicherte Stapel ist fertig gespielt: frisch mischen.
+  useEffect(() => {
+    if (!ask && (!deck.length || kings >= 4)) restart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const name = (id: string) => players.find((p) => p.id === id)?.name ?? '';
+
   const draw = () => {
-    if (!deck.length || finale || kings >= 4) return;
+    if (!deck.length || finale || kings >= 4 || !free()) return;
     const [card, ...rest] = deck;
     const by = turn.current;
     const rule = rules.get(card.rank);
@@ -63,7 +94,13 @@ export default function RingOfFire() {
     setDeck(rest);
     setKings(k);
     setN((x) => x + 1);
-    setDrawn({ card, rule, text: rule ? fill(rule.rule, by).text : '', by, kings: k });
+    const nr = n + 1;
+    if (rule && DAUER[card.rank]) setRollen((l) => [...l.filter((x) => x.rank !== card.rank || (x.rank === 11 && x.extra)), { n: nr, rank: card.rank, title: rule.title, by: by?.id ?? '', extra: '' }]);
+    // Steht fest, wen es trifft, zählt die App selbst. Kumpan:innen nehmen mit.
+    const mit = rollen.flatMap((x) => (x.rank === 8 && by && (x.by === by.id || x.extra === by.id) ? players.filter((p) => p.id !== by.id && (p.id === x.by || p.id === x.extra)) : []));
+    const alle = card.rank === 6 || (card.rank === 14 && !settings.drinkMode);
+    const booked = buchen(alle ? players.map((p) => ({ p, n: 1 })) : card.rank === 3 && by ? [by, ...mit].map((p) => ({ p, n: 3 })) : k >= 4 && card.rank === 13 && by ? [{ p: by, n: 10 }] : []);
+    setDrawn({ card, rule, text: rule ? fill(rule.rule, by).text : '', by, kings: k, booked });
     turn.next();
     sfx.card();
     buzz(20);
@@ -87,6 +124,7 @@ export default function RingOfFire() {
     setDeck(freshDeck());
     setDrawn(null);
     setKings(0);
+    setRollen([]);
     setN(0);
     setFinale(false);
     setConfirmNew(false);
@@ -96,6 +134,23 @@ export default function RingOfFire() {
   const next = turn.current;
   const rankTitle = drawn ? `${RANK_NAME[drawn.card.rank] ?? drawn.card.rank} ${drawn.card.suit}` : '';
   const isKing = drawn?.card.rank === 13;
+
+  // Karten, bei denen am Ende jemand Bestimmtes nimmt: antippen statt extra eintragen.
+  const strafe = drawn && !drawn.booked.length && [2, 4, 7, 9, 10, 14].includes(drawn.card.rank) ? Number(/\{s:(\d+)\}/.exec(drawn.rule?.rule ?? '')?.[1] ?? 0) : 0;
+  const neu = rollen.find((x) => x.n === n);
+  const setExtra = (extra: string) => setRollen((l) => l.map((x) => (x.n === n ? { ...x, extra } : x)));
+
+  if (ask)
+    return (
+      <Weiterspielen
+        stand={`Ring of Fire: noch ${deck.length} Karten, ${kings} von 4 Königen gefallen.`}
+        onWeiter={() => setAsk(false)}
+        onNeu={() => {
+          restart();
+          setAsk(false);
+        }}
+      />
+    );
 
   return (
     <div className="screen">
@@ -134,14 +189,40 @@ export default function RingOfFire() {
           </div>
           {isKing && drawn.kings < 4 && (
             <div className="notice" style={{ fontSize: 19 }}>
-              👑 König Nr. {drawn.kings}! Schütte etwas von deinem Getränk in den Kings Cup.
+              👑 König Nr. {drawn.kings}!{settings.drinkMode && ' Schütte etwas von deinem Getränk in den Kings Cup.'}
             </div>
           )}
+          {neu?.rank === 8 && drawn.by && (
+            <div className="row wrap center">
+              {players
+                .filter((p) => p.id !== drawn.by?.id)
+                .map((p) => (
+                  <PlayerChip key={p.id} player={p} selected={neu.extra === p.id} onClick={() => setExtra(p.id)} />
+                ))}
+            </div>
+          )}
+          {neu?.rank === 11 && <input className="input" aria-label="Eure Hausregel" placeholder="Regel hier eintippen" maxLength={80} value={neu.extra} onChange={(e) => setExtra(e.target.value)} />}
         </div>
       ) : (
         <div className="panel center">
           <p className="ga-kicker">Karten im Kreis um den Kings Cup!</p>
           <p className="muted">Tippe auf den Stapel oder den Button, um die erste Karte zu ziehen.</p>
+        </div>
+      )}
+
+      {drawn && <Notiert key={'b' + n} list={drawn.booked} />}
+      {strafe > 0 && <WhoDrinks key={'w' + n} n={strafe} />}
+
+      {rollen.some((x) => x.n !== n) && (
+        <div className="panel small ga-aktiv">
+          <h3 style={{ marginTop: 0 }}>Gerade aktiv</h3>
+          {rollen
+            .filter((x) => x.n !== n && (x.rank !== 11 || x.extra))
+            .map((x) => (
+              <div key={x.n}>
+                {DAUER[x.rank]} {x.rank === 11 ? x.extra : `${x.title}${name(x.by) && ': ' + name(x.by)}${x.rank === 8 && name(x.extra) ? ' & ' + name(x.extra) : ''}`}
+              </div>
+            ))}
         </div>
       )}
 
@@ -221,12 +302,12 @@ export default function RingOfFire() {
                 <span style={{ color: 'var(--yellow)' }}>
                   {drawn.by.avatar} {drawn.by.name}
                 </span>{' '}
-                hat den 4. König gezogen
+                hat den 4. König gezogen und
               </>
             ) : (
-              'Der 4. König ist gefallen'
+              'Der 4. König ist gefallen. Wer ihn gezogen hat,'
             )}
-            {settings.drinkMode ? ' und trinkt den Kings Cup – auf Ex! Oida!' : ' und kassiert 10 Strafpunkte! Oida!'}
+            {settings.drinkMode && !drawn.by?.noAlcohol ? ' trinkt den Kings Cup. Auf Ex! Oida!' : ` kassiert ${sipsFor(10, drawn.by)}! Oida!`}
           </p>
           <Button color="yellow" big onClick={() => setFinale(false)}>
             Prost! 🍻

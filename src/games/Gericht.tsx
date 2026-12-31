@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ANKLAGEN, URTEILE } from '../data/neueSpiele';
-import { useCountdown, useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useCountdown, useDeck, useFill, usePrompts, useTurn } from '../lib/hooks';
 import { useStore, type Player } from '../lib/store';
-import { sips } from '../lib/format';
+import { ownPenalty, sips } from '../lib/format';
 import { drawN, shuffle } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import './mixSpiele.css';
@@ -18,13 +18,13 @@ export default function Gericht() {
   const fill = useFill();
   const { players, settings, addStat } = useStore();
 
-  const [idx, setIdx] = useState(0);
+  const turn = useTurn();
+  const [no, setNo] = useState(1);
   const [phase, setPhase] = useState<Phase>('anklage');
-  const [cast, setCast] = useState(() => newCase(0));
+  const [cast, setCast] = useState(() => newCase(turn.current!));
   const [sentence, setSentence] = useState('');
 
-  function newCase(i: number) {
-    const accused = players[i % players.length];
+  function newCase(accused: Player) {
     const [klaeger, verteidigung] = shuffle(players.filter((p) => p.id !== accused.id));
     const c = draw();
     return {
@@ -50,9 +50,9 @@ export default function Gericht() {
   };
 
   const next = () => {
-    const i = idx + 1;
-    setIdx(i);
-    setCast(newCase(i));
+    turn.next();
+    setNo(no + 1);
+    setCast(newCase(players[(turn.index + 1) % players.length]));
     setPhase('anklage');
     sfx.whoosh();
   };
@@ -60,8 +60,11 @@ export default function Gericht() {
   const verdict = (guilty: boolean) => {
     timer.stop();
     if (guilty) {
-      const s = fill(drawN('gericht-urteil', URTEILE, 1)[0], cast.accused, { p: cast.accused, p2: cast.klaeger });
-      setSentence(s.text);
+      const u = drawN('gericht-urteil', URTEILE, 1)[0];
+      setSentence(fill(u, cast.accused, { p: cast.accused, p2: cast.klaeger }).text);
+      // „Jeder Fehler: …“ ist eine Strafe auf Bewährung und wird nicht gleich gezählt.
+      const pen = /Jeder Fehler/.test(u) ? null : ownPenalty(u);
+      if (pen) addStat(cast.accused.id, 'sips', pen);
       sfx.boom();
       buzz([100, 50, 200]);
       setPhase('schuldig');
@@ -79,12 +82,15 @@ export default function Gericht() {
     </div>
   );
 
+  // Neue Phase: Anklage wieder von oben zeigen.
+  useEffect(() => void window.scrollTo(0, 0), [phase]);
+
   const speaking = phase === 'klaeger' ? cast.klaeger : cast.verteidigung;
 
   return (
     <div className="screen">
       <div className="pixel muted center" style={{ fontSize: 9 }}>
-        FALL NR. {idx + 1}
+        FALL NR. {no}
       </div>
       <PromptCard kicker="🔨 Die Anklage lautet" text={cast.text} level={cast.l} color="#ff8a1f" />
 

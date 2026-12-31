@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { Button, Panel } from '../../components/ui';
 import { ACTIVITY_WORDS } from '../../data/activity';
 import { drawN, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, useSecondsLeft } from '../kit';
+import { finalBilanz, each } from '../core';
 import type { Member, OnlineCtx, OnlineGameDef, OnlineViewProps, Stream } from '../types';
 import { ChatInput, FinalScreen, OptionRow, SetupScreen, addScores, matches, useOnChange, useTickingSeconds } from './shared';
 
@@ -87,7 +88,9 @@ function beginDraw(s: S, word: string, now: number): S {
 }
 
 function endTurn(s: S, aborted = false): S {
-  return { ...s, phase: 'reveal', aborted, scores: addScores(s.scores, s.gained) };
+  // Abgebrochener Zug zählt nicht: Die Person darf später nochmal zeichnen.
+  const drawn = aborted ? { ...s.drawn, [s.drawer]: Math.max(0, (s.drawn[s.drawer] ?? 0) - 1) } : s.drawn;
+  return { ...s, phase: 'reveal', aborted, drawn, scores: addScores(s.scores, s.gained) };
 }
 
 function guessers(s: S, players: Member[]): Member[] {
@@ -113,18 +116,31 @@ interface Stroke {
 type StrokeMsg = Stroke & { k: string };
 
 const RES = 360;
-const COLORS = ['#0b0620', '#ff2e88', '#ff3b3b', '#ff8a1f', '#ffe03a', '#3dff6e', '#19e3ff', '#a64dff', '#8b4513'];
+const COLORS = ['#0b0620', '#ff2e88', '#ff3b3b', '#ff8a1f', '#ffe03a', '#3dff6e', '#19e3ff', '#a64dff'];
 const SIZES = [0.01, 0.025, 0.055];
 const ERASER = '#ffffff';
 
-/** Striche bleiben pro Gerät erhalten, auch wenn die Komponente neu gemountet wird. */
-const local: { key: string; strokes: Stroke[] } = { key: '', strokes: [] };
+/** Striche bleiben pro Gerät erhalten, auch wenn die Komponente neu gemountet oder die Seite neu geladen wird. */
+const STORE = 'gaudi-bild';
+let local: { key: string; strokes: Stroke[] } = { key: '', strokes: [] };
 function strokesFor(key: string): Stroke[] {
   if (local.key !== key) {
-    local.key = key;
-    local.strokes = [];
+    local = { key, strokes: [] };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as typeof local | null;
+      if (saved?.key === key) local = saved;
+    } catch {
+      /* dann eben eine leere Leinwand */
+    }
   }
   return local.strokes;
+}
+function saveStrokes() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(local));
+  } catch {
+    /* kein Speicher: nach Neuladen ist das Bild weg */
+  }
 }
 
 function paint(ctx: CanvasRenderingContext2D, c: string, w: number, pts: number[], from?: [number, number]) {
@@ -158,7 +174,7 @@ function redrawAll(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
 
 const r3 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
 
-function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream; turnId: string; canDraw: boolean; reload?: boolean }) {
+function DrawCanvas({ stream, turnId, canDraw }: { stream: Stream; turnId: string; canDraw: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [color, setColor] = useState(COLORS[0]);
   const [size, setSize] = useState(1);
@@ -221,6 +237,7 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
   // Zuschauer: Striche empfangen
   useEffect(() => {
     if (canDraw) return;
+    let tries = 5;
     const offs = [
       stream.on('mm-stroke', (raw) => {
         const m = raw as StrokeMsg;
@@ -247,6 +264,7 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
       stream.on('mm-sync', (raw) => {
         const m = raw as { k?: string; strokes?: Stroke[]; reset?: boolean };
         if (!m || m.k !== keyRef.current || !Array.isArray(m.strokes)) return;
+        tries = 0;
         const list = strokesFor(m.k);
         if (m.reset) list.length = 0;
         for (const st of m.strokes) {
@@ -257,9 +275,15 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
         redraw();
       }),
     ];
-    // Wer neu reinkommt oder neu lädt: einmal das aktuelle Bild anfragen.
-    if (!strokesFor(keyRef.current).length) stream.send('mm-sync-req', { k: keyRef.current });
-    return () => offs.forEach((o) => o());
+    // Wer neu reinkommt oder neu lädt: Bild anfragen. Direkt nach dem Laden steht die Verbindung noch nicht, darum mehrmals.
+    const ask = () => tries-- > 0 && stream.send('mm-sync-req', { k: keyRef.current });
+    if (!strokesFor(keyRef.current).length) ask();
+    else tries = 0;
+    const iv = setInterval(ask, 1500);
+    return () => {
+      clearInterval(iv);
+      offs.forEach((o) => o());
+    };
   }, [canDraw, stream, redraw, turnId]);
 
   const pos = (e: RPointerEvent<HTMLCanvasElement>): [number, number] => {
@@ -312,12 +336,14 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
   };
 
   const onUp = () => {
+    if (drawing.current) saveStrokes();
     drawing.current = null;
   };
 
   const clear = () => {
     strokesFor(keyRef.current).length = 0;
     pending.current.clear();
+    saveStrokes();
     redraw();
     stream.send('mm-clear', { k: keyRef.current });
     sfx.whoosh();
@@ -327,7 +353,7 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
     <div className="col" style={{ gap: 8 }}>
       <canvas
         ref={ref}
-        className="draw"
+        className="draw on-canvas"
         width={RES}
         height={RES}
         style={{ imageRendering: 'pixelated', cursor: canDraw ? 'crosshair' : 'default' }}
@@ -337,15 +363,15 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
         onPointerCancel={onUp}
         onPointerLeave={onUp}
       />
-      {canDraw ? (
+      {canDraw && (
         <>
-          <div className="row wrap" style={{ gap: 6, justifyContent: 'center' }}>
+          <div className="on-colors">
             {COLORS.map((c) => (
               <button
                 key={c}
                 aria-label={c}
                 onClick={() => (sfx.click(), setColor(c), setEraser(false))}
-                style={{ width: 34, height: 34, background: c, border: 'none', boxShadow: '0 0 0 3px var(--shadow)', outline: !eraser && color === c ? '3px solid var(--yellow)' : undefined, cursor: 'pointer' }}
+                style={{ background: c, outline: !eraser && color === c ? '3px solid var(--yellow)' : undefined }}
               />
             ))}
           </div>
@@ -369,10 +395,6 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
             </button>
           </div>
         </>
-      ) : (
-        reload && <Button small color="ghost" onClick={() => stream.send('mm-sync-req', { k: keyRef.current })}>
-          🔄 Bild neu laden
-        </Button>
       )}
     </div>
   );
@@ -382,7 +404,7 @@ function DrawCanvas({ stream, turnId, canDraw, reload = true }: { stream: Stream
 
 function HintWord({ word, revealed }: { word: string; revealed: Set<number> }) {
   return (
-    <div className="pixel center" style={{ fontSize: 16, letterSpacing: 4, color: 'var(--yellow)', lineHeight: 1.8, wordBreak: 'break-all' }}>
+    <div className="pixel center" style={{ fontSize: 14, letterSpacing: 2, color: 'var(--yellow)', lineHeight: 1.6, wordBreak: 'break-all' }}>
       {Array.from(word).map((ch, i) => (ch === ' ' ? '  ' : /[\p{L}\p{N}]/u.test(ch) && !revealed.has(i) ? '_' : ch)).join(' ')}
       <span className="muted" style={{ fontSize: 9, letterSpacing: 0 }}>
         {' '}
@@ -445,7 +467,7 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
         players={players}
         intro={
           <>
-            Reihum zeichnet einer am Handy, alle anderen raten per Texteingabe. Je schneller du’s hast, desto mehr Punkte – der Zeichner kriegt Punkte für jeden richtigen Rater. Nicht erraten: {fill('{s:1}')}!
+            Reihum zeichnet eine Person am Handy, alle anderen tippen ihre Lösung. Je schneller du’s hast, desto mehr Punkte. Auch fürs Zeichnen gibt’s Punkte, wenn es jemand errät. Nicht erraten: {fill('{s:1}')}!
           </>
         }
         onStart={() => send({ type: 'start', passes })}
@@ -464,11 +486,12 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
 
   if (s.phase === 'final') return <FinalScreen players={players} scores={s.scores} me={me} isHost={isHost} fill={fill} onAgain={() => send({ type: 'again' })} title="Picasso des Abends" />;
 
-  const header = (
+  const header = (extra?: ReactNode) => (
     <div className="row between">
       <span className="pixel" style={{ fontSize: 9, color: 'var(--cyan)' }}>
         RUNDE {s.turnNo}/{total}
       </span>
+      {extra}
       {drawer && <MemberChip m={drawer} extra={<span>✏️</span>} />}
     </div>
   );
@@ -476,7 +499,7 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
   if (s.phase === 'choose')
     return (
       <div className="col">
-        {header}
+        {header()}
         <Countdown deadline={s.deadline} total={CHOOSE_SECONDS} />
         {iDraw ? (
           <>
@@ -504,7 +527,18 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
     const iGot = s.guessed.includes(me.id);
     return (
       <div className="col" style={{ gap: 8 }}>
-        {header}
+        {header(
+          <>
+            <span className="muted small">
+              ✔ {s.guessed.length}/{Math.max(0, players.length - 1)}
+            </span>
+            {!iDraw && (
+              <button className="iconbtn" aria-label="Bild neu laden" onClick={() => stream.send('mm-sync-req', { k: s.turnId })}>
+                🔄
+              </button>
+            )}
+          </>,
+        )}
         <Countdown deadline={s.deadline} total={DRAW_SECONDS} />
         {iDraw ? (
           <div className="center">
@@ -520,26 +554,23 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
         ) : (
           <HintWord word={s.word} revealed={revealed} />
         )}
-        <DrawCanvas stream={stream} turnId={s.turnId} canDraw={iDraw} />
         {!iDraw && !iGot && <ChatInput placeholder="Dein Tipp …" onSubmit={(t) => send({ type: 'guess', text: t })} />}
+        <DrawCanvas stream={stream} turnId={s.turnId} canDraw={iDraw} />
         <Feed s={s} players={players} />
-        <div className="small muted center">
-          {s.guessed.length}/{Math.max(0, players.length - 1)} haben’s erraten
-        </div>
       </div>
     );
   }
 
   // reveal
   const nobody = !s.guessed.length;
-  const missed = players.filter((p) => p.id !== s.drawer && !s.guessed.includes(p.id));
+  const missed = missedOf(s, players);
   return (
     <div className="col">
-      {header}
+      {header()}
       <div className="center muted small">Der Begriff war</div>
       <BigTitle>{s.word || s.choices[0]}</BigTitle>
-      {s.aborted && <div className="notice center">Der Zeichner ist abgehauen! 🏃 Runde abgebrochen.</div>}
-      <DrawCanvas stream={stream} turnId={s.turnId} canDraw={false} reload={false} />
+      {s.aborted && <div className="notice center">Das Handy vom Zeichnen ist weg! 🏃 Runde abgebrochen, der Zug wird später nachgeholt.</div>}
+      <DrawCanvas stream={stream} turnId={s.turnId} canDraw={false} />
       <Panel>
         {s.guessed.length > 0 ? (
           <div className="col" style={{ gap: 6 }}>
@@ -571,12 +602,12 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
       </Panel>
       {!s.aborted && missed.length > 0 && (
         <div className="notice center">
-          Nicht erraten: {missed.map((m) => m.name).join(', ')} – {fill('{s:1}')}!
+          Nicht erraten: {missed.map((m) => m.name).join(', ')} – {fill('{s:1}', missed)}!
         </div>
       )}
       {!s.aborted && nobody && drawer && (
         <div className="notice center">
-          {drawer.name}, so a Gekritzel! {fill('{s:2}')} für den Zeichner 🎨🍺
+          {drawer.name}, so a Gekritzel! {fill('{s:2}', drawer)} fürs Zeichnen 🎨
         </div>
       )}
       <Scoreboard players={players} scores={s.scores} />
@@ -586,6 +617,8 @@ function View({ state: s, me, isHost, players, send, fill, stream }: OnlineViewP
     </div>
   );
 }
+
+const missedOf = (s: S, players: Member[]) => players.filter((p) => !p.offline && p.id !== s.drawer && !s.guessed.includes(p.id));
 
 function nextDrawerPreview(s: S, players: Member[]): boolean {
   return players.some((p) => (s.drawn[p.id] ?? 0) < s.passes);
@@ -602,8 +635,16 @@ export const montagsmaler: OnlineGameDef<S, A> = {
     'Reihum zeichnet einer auf seinem Handy – die Zeichnung erscheint live bei allen.',
     'Der Zeichner wählt aus 2 Begriffen. 80 Sekunden Zeit, nach 40 und 60 Sekunden gibt’s Hinweis-Buchstaben.',
     'Alle anderen tippen ihre Tipps ein. Je früher du’s hast, desto mehr Punkte (300, 250, 200 …). Der Zeichner bekommt 100 pro richtigem Rater.',
-    'Nicht erraten: 1 Schluck. Hat’s gar keiner: Zeichner trinkt 2.',
+    'Nicht erraten: {s:1}. Errät es niemand, gibt’s {s:2} fürs Zeichnen.',
+    'Am Ende gibt’s für den letzten Platz {s:3}.',
   ],
+  auto: { phase: 'reveal', secs: 15 },
+  open: ['reveal', 'final'],
+  bilanz(s, players) {
+    if (s.phase === 'final') return finalBilanz(s.scores, players);
+    if (s.phase !== 'reveal' || s.aborted) return null;
+    return { strafen: { ...each(missedOf(s, players).map((p) => p.id), 1), ...(!s.guessed.length && { [s.drawer]: 2 }) } };
+  },
   init: () => ({
     phase: 'setup',
     passes: 1,
