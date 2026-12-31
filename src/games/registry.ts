@@ -1,9 +1,10 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 
-export type Category = 'trinken' | 'karten' | 'raten' | 'party' | 'tools';
+export type Category = 'irre' | 'trinken' | 'karten' | 'raten' | 'party' | 'tools';
 
 export const CATEGORIES: { id: Category | 'online' | 'alle'; label: string; color: string }[] = [
   { id: 'alle', label: '★ Alle', color: 'var(--yellow)' },
+  { id: 'irre', label: '🎆 Silvester & Chaos', color: 'var(--yellow)' },
   { id: 'trinken', label: '🍺 Trinkspiele', color: 'var(--pink)' },
   { id: 'party', label: '🎉 Party', color: 'var(--orange)' },
   { id: 'raten', label: '🧠 Raten', color: 'var(--purple)' },
@@ -40,6 +41,159 @@ const C = {
 };
 
 export const GAMES: GameMeta[] = [
+  // ---------------- Silvester & Chaos ----------------
+  {
+    id: 'silvester',
+    name: 'Mitternacht',
+    emoji: '🎆',
+    category: 'irre',
+    tagline: 'Countdown, Vorsätze & Generalprobe',
+    color: C.yellow,
+    minPlayers: 0,
+    isNew: true,
+    rules: [
+      'Die Seite zählt bis Mitternacht herunter.',
+      'Ist die App um 23:59 Uhr offen, übernimmt der große Countdown jeden Bildschirm – egal, welches Spiel gerade läuft.',
+      'Mit „Vorsatz ziehen“ bekommt jede Person einen Vorsatz fürs neue Jahr. Die Runde sorgt dafür, dass er gilt.',
+    ],
+    component: lazy(() => import('./Silvester')),
+  },
+  {
+    id: 'chaos-alarm',
+    name: 'Chaos-Alarm',
+    emoji: '🚨',
+    category: 'irre',
+    tagline: 'Schlägt mitten in anderen Spielen zu',
+    color: C.red,
+    minPlayers: 2,
+    levels: true,
+    isNew: true,
+    rules: [
+      'Alarm scharf stellen und normal weiterspielen.',
+      'Irgendwann heult die Sirene, egal in welchem Spiel ihr gerade seid. Dann gilt sofort das Kommando am Bildschirm.',
+      'Danach stellt sich der Alarm von selbst neu.',
+      'Die App muss dafür offen und der Bildschirm an sein.',
+    ],
+    component: lazy(() => import('./ChaosAlarm')),
+  },
+  {
+    id: 'rueckwaerts',
+    name: 'Rückwärts-Karaoke',
+    emoji: '⏪',
+    category: 'irre',
+    tagline: 'Nachsprechen, was niemand versteht',
+    color: C.cyan,
+    minPlayers: 2,
+    isNew: true,
+    rules: [
+      'Person 1 nimmt heimlich einen Satz auf. Die anderen halten sich die Ohren zu.',
+      'Person 2 hört ihn rückwärts und spricht das Kauderwelsch nach.',
+      'Die App dreht die Nachahmung wieder um. Erkennt die Runde den Satz?',
+      'Erkannt: Beide verteilen je 2 Schlucke. Nicht erkannt: Beide trinken 2.',
+    ],
+    component: lazy(() => import('./Rueckwaerts')),
+  },
+  {
+    id: 'bruellduell',
+    name: 'Brüll-Duell',
+    emoji: '📢',
+    category: 'irre',
+    tagline: 'Das Handy misst eure Lautstärke',
+    color: C.orange,
+    minPlayers: 2,
+    isNew: true,
+    rules: [
+      'Reihum hat jede Person 3 Sekunden am Mikrofon.',
+      '„Vollgas“: Wer am lautesten ist, gewinnt.',
+      '„Punktlandung“: Trefft den Zielwert so genau wie möglich, ohne Anzeige.',
+      'Platz 1 verteilt 2 Schlucke, der letzte Platz trinkt 2. Denkt an die Nachbarn.',
+    ],
+    component: lazy(() => import('./Bruellduell')),
+  },
+  {
+    id: 'zeitung',
+    name: 'Gaudi-Zeitung',
+    emoji: '📰',
+    category: 'irre',
+    tagline: 'Eure Schlagzeilen aus dem neuen Jahr',
+    color: C.pink,
+    minPlayers: 2,
+    isNew: true,
+    rules: [
+      'Reihum tippt jede Person ein Wort ein, ohne den Artikel zu kennen.',
+      'Danach druckt die App die Titelseite.',
+      'Die Person aus der Schlagzeile liest alles laut und ernst vor. Wer lacht, trinkt 1 Schluck.',
+    ],
+    component: lazy(() => import('./Zeitung')),
+  },
+  {
+    id: 'falscher-ton',
+    name: 'Falscher Ton',
+    emoji: '🎭',
+    category: 'irre',
+    tagline: 'Alltagssatz, völlig falsche Rolle',
+    color: C.purple,
+    minPlayers: 3,
+    isNew: true,
+    rules: [
+      'Eine Person bekommt heimlich einen banalen Satz und eine Rolle.',
+      'Sie spricht nur diesen Satz, aber ganz in der Rolle.',
+      'Die Runde einigt sich auf eine von vier Rollen.',
+      'Richtig: Die Person verteilt 2 Schlucke. Falsch: Sie trinkt 2.',
+    ],
+    component: lazy(() => import('./FalscherTon')),
+  },
+  {
+    id: 'blindzeichner',
+    name: 'Blindzeichner',
+    emoji: '🙈',
+    category: 'irre',
+    tagline: 'Zeichnen, ohne etwas zu sehen',
+    color: C.green,
+    minPlayers: 2,
+    isNew: true,
+    rules: [
+      'Eine Person sieht einen Begriff und zeichnet ihn in 25 Sekunden. Der Bildschirm bleibt dabei leer.',
+      'Danach erscheint das Kunstwerk Strich für Strich.',
+      'Erkannt: Die Person verteilt 2 Schlucke. Nicht erkannt: Sie trinkt 2.',
+    ],
+    component: lazy(() => import('./Blindzeichner')),
+  },
+  {
+    id: 'promille-check',
+    name: 'Promille-Check',
+    emoji: '🥴',
+    category: 'irre',
+    tagline: 'Zwei Mini-Tests, ein peinlicher Wert',
+    color: C.yellow,
+    minPlayers: 1,
+    isNew: true,
+    rules: [
+      'Zuerst triffst du 8 Ziele so schnell wie möglich.',
+      'Dann tippst du die FARBE der Schrift an, nicht das Wort.',
+      'Macht den Test früh am Abend und später noch einmal. Die App zeigt den Vergleich.',
+      'Nur ein Spaßwert. Er sagt nichts darüber aus, ob jemand fahren kann. Wer getrunken hat, fährt nicht.',
+    ],
+    component: lazy(() => import('./Promille')),
+  },
+  {
+    id: 'rueckblick',
+    name: 'Jahresrückblick',
+    emoji: '🏅',
+    category: 'irre',
+    tagline: 'Wer hat 2026 am schlimmsten …?',
+    color: C.orange,
+    minPlayers: 0,
+    levels: true,
+    isNew: true,
+    rules: [
+      'Vorlesen, bis 3 zählen, alle zeigen auf eine Person.',
+      'Pro Finger 1 Schluck.',
+      'Die Person mit den meisten Fingern erzählt die Geschichte dazu.',
+    ],
+    component: lazy(() => import('./Rueckblick')),
+  },
+
   // ---------------- Trinkspiele ----------------
   {
     id: 'gaudi-mix',
@@ -178,7 +332,6 @@ export const GAMES: GameMeta[] = [
     color: C.orange,
     minPlayers: 2,
     levels: true,
-    isNew: true,
     rules: [
       'Die App klagt eine Person an und bestimmt Anklage und Verteidigung.',
       'Beide Seiten haben je 30 Sekunden für ihr Plädoyer – je absurder, desto besser.',
@@ -196,7 +349,6 @@ export const GAMES: GameMeta[] = [
     color: C.cyan,
     minPlayers: 2,
     levels: true,
-    isNew: true,
     rules: [
       'Eine Person beantwortet heimlich eine Zahlenfrage über sich (z. B. Akkustand, Anzahl Schuhe).',
       'Alle anderen tippen ihre Schätzung ein.',
@@ -215,7 +367,6 @@ export const GAMES: GameMeta[] = [
     color: C.purple,
     minPlayers: 3,
     levels: true,
-    isNew: true,
     rules: [
       'Die App zeigt eine „Würdest du eher“-Frage. Eine Person ist der Prophet.',
       'Der Prophet sagt laut voraus, wie viele der anderen sich für 🅰️ entscheiden.',
@@ -368,7 +519,6 @@ export const GAMES: GameMeta[] = [
     tagline: '45 s Fachvortrag über absoluten Unsinn',
     color: C.green,
     minPlayers: 2,
-    isNew: true,
     rules: [
       'Eine Person bekommt ein absurdes Thema und hält 45 Sekunden einen überzeugten Fachvortrag.',
       'Danach stellt jede Person aus dem Publikum eine kritische Fachfrage.',
@@ -385,7 +535,6 @@ export const GAMES: GameMeta[] = [
     tagline: 'Reihum weitererzählen – mit Pflichtwort',
     color: C.yellow,
     minPlayers: 2,
-    isNew: true,
     rules: [
       'Die App beginnt eine Geschichte. Reihum erzählt jede Person einen Satz weiter.',
       'Jede Person bekommt ein Pflichtwort, das in 15 Sekunden in den Satz muss.',
@@ -402,7 +551,6 @@ export const GAMES: GameMeta[] = [
     color: C.purple,
     minPlayers: 3,
     levels: true,
-    isNew: true,
     rules: [
       'Das Handy geht reihum – jede Person liest heimlich ihren Auftrag (z. B. „Bring Max dazu, Banane zu sagen“).',
       'Erledige ihn irgendwann am Abend, ohne dass es auffällt. Danach: in der App „Erfüllt“ drücken und Schlucke verteilen.',

@@ -12,7 +12,18 @@ createRoot(document.getElementById('root')!).render(
 );
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+  window.addEventListener('load', async () => {
+    try {
+      await navigator.serviceWorker.register('./sw.js');
+      if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+      // Alle Spiele vorladen, damit sie offline auch ohne vorherigen Besuch laufen.
+      await Promise.all(Object.values(import.meta.glob(['./games/*.tsx', './tools/*.tsx', './pages/*.tsx'])).map((load) => load()));
+      // Was vor der Aktivierung des Service Workers geladen wurde, liegt noch nicht im Cache.
+      const urls = [location.pathname, ...performance.getEntriesByType('resource').map((e) => e.name)].filter((u) => new URL(u, location.href).origin === location.origin);
+      const cache = await caches.open('gaudi-v1');
+      await Promise.all(urls.map(async (u) => (await cache.match(u)) ?? cache.add(u)));
+    } catch {
+      /* offline oder nicht unterstützt */
+    }
   });
 }

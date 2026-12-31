@@ -26,7 +26,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   e.respondWith(
-    caches.match(req).then(
+    // ignoreVary: vorab geladene Dateien haben andere Header, der Inhalt ist gleich.
+    caches.match(req, { ignoreVary: true }).then(
       (hit) =>
         hit ||
         fetch(req).then((res) => {

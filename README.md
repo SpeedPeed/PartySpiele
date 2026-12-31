@@ -15,6 +15,9 @@ Die App läuft als **Progressive Web App**: Link im Handy-Browser öffnen, dann 
 ### Ein Handy (durchreichen)
 Gaudi-Mix (à la Piccolo) · Wahrheit oder Pflicht · Ich hab noch nie · Wer würde eher · Paranoia · Würdest du eher · Heißer Stuhl · Deep Talk · Reaktions-Duell · Ring of Fire · Busfahrer (inkl. Pyramide) · Höher oder Tiefer · Wer bin ich? (Handy an die Stirn) · Tabu · Activity · Wortbombe · Zungenbrecher · Bierpong- & Flunkyball-Turnier · Hausregel-Generator · Gaudi-Gericht · Kennst du mich? · Der Prophet · Geheimauftrag · Experten-Runde · Geschichten-Kette
 
+### Silvester & Chaos
+Mitternacht (Countdown über jedem Spiel) · Chaos-Alarm · Rückwärts-Karaoke · Brüll-Duell · Gaudi-Zeitung · Falscher Ton · Blindzeichner · Promille-Check · Jahresrückblick
+
 ### Mehrere Handys (Raum-Code)
 Undercover · Werwolf (die App ist der Erzähler) · Spyfall · Quiz-Duell · Gaudi-Antworten (Quiplash-Stil) · Montagsmaler · Bluff · Wer würde eher (anonym) · Anonyme Beichte · Schätzmeister
 

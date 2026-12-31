@@ -10,8 +10,8 @@ export function setVibrationEnabled(v: boolean) {
   vibrateOn = v;
 }
 
-function ac(): AudioContext | null {
-  if (!soundOn) return null;
+/** Gemeinsamer AudioContext, auch bei ausgeschalteten Effekten (für Aufnahmen). */
+export function audioContext(): AudioContext | null {
   if (!ctx) {
     const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!C) return null;
@@ -20,6 +20,8 @@ function ac(): AudioContext | null {
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
 }
+
+const ac = () => (soundOn ? audioContext() : null);
 
 function tone(freq: number, dur: number, opts: { type?: OscillatorType; vol?: number; at?: number; to?: number } = {}) {
   const a = ac();
@@ -94,6 +96,9 @@ export const sfx = {
   },
   drumroll: (secs = 1.5) => {
     for (let t = 0; t < secs; t += 0.05) noise(0.04, 0.05 + (t / secs) * 0.08, t);
+  },
+  siren: () => {
+    for (let i = 0; i < 6; i++) tone(i % 2 ? 620 : 930, 0.32, { at: i * 0.32, type: 'sawtooth', vol: 0.12 });
   },
   whoosh: () => tone(200, 0.25, { type: 'triangle', to: 1600, vol: 0.04 }),
   powerup: () => {

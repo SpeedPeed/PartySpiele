@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { StoreProvider } from './lib/store';
 import Home from './pages/Home';
+import { PartyHost } from './components/PartyHost';
 
 const Players = lazy(() => import('./pages/Players'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="*" element={<Home />} />
           </Routes>
         </Suspense>
+        <PartyHost />
       </HashRouter>
     </StoreProvider>
   );
