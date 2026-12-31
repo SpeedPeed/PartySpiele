@@ -1,93 +1,92 @@
-import { useRef, useState } from 'react';
-import { Button, PlayerChip, PlayerPicker } from '../components/ui';
-import { between, pick, shuffle } from '../lib/random';
+import { useState } from 'react';
+import { Button, Confetti, PlayerChip, PlayerPicker, Seg } from '../components/ui';
+import { sips } from '../lib/format';
+import { pick } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
+import { DISZIPLINEN, urteil } from './promilleTests';
 
-const TARGETS = 8;
-const WORDS = 8;
-const FARBEN = [
-  { n: 'ROT', c: '#ff5f5f' },
-  { n: 'BLAU', c: '#5fa8ff' },
-  { n: 'GELB', c: '#ffe03a' },
-  { n: 'GRÜN', c: '#3dff6e' },
-];
-const URTEILE: [number, string][] = [
-  [0.4, 'Verdächtig nüchtern. Bist du krank?'],
-  [0.9, 'Alles im Griff. Sagst zumindest du.'],
-  [1.6, 'Gesprächig, mutig und leicht schief.'],
-  [2.4, 'Du erklärst gerade jemandem die Welt.'],
-  [3.2, 'Bitte ein Glas Wasser. Und einen Sessel.'],
-  [99, 'Das Handy hat Angst vor dir. Wasser, jetzt.'],
-];
+const KURZ = ['ziele', 'farben', 'linie'];
+/** Ab diesem Wert gibt es Wasser statt Schlucke. */
+const WASSER_AB = 2.4;
 
-const KEY = 'gaudi-promille';
-type History = Record<string, { t: number; v: number }[]>;
+const KEY = 'gaudi-promille-2';
+type Entry = { t: number; v: number };
+type History = Record<string, Entry[]>;
 function load(): History {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const h: History = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    // Nur der heutige Abend zählt
+    return Object.fromEntries(Object.entries(h).map(([id, l]) => [id, l.filter((e) => Date.now() - e.t < 18 * 3600_000)]));
   } catch {
     return {};
   }
 }
 
-/** Spaßwert: langsamer Durchschnitt und Fehler treiben ihn hoch. */
-const score = (tapMs: number, colorMs: number, errors: number) =>
-  Math.min(4, Math.max(0, (tapMs - 550) / 500) + Math.max(0, (colorMs - 900) / 900) + errors * 0.25);
+const fmt = (v: number) => v.toFixed(1).replace('.', ',') + ' ‰';
+/** Abstand auf eine Nachkommastelle, damit 1,3 − 1,0 wirklich 0,3 ist. */
+const dist = (a: number, b: number) => Math.round(Math.abs(a - b) * 10) / 10;
+const clock = (t: number) => new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
 
-const spot = () => ({ x: between(12, 88), y: between(12, 88) });
-const card = () => {
-  const [word, ink] = shuffle(FARBEN);
-  return { word: word.n, ink };
-};
+/** Verlauf des Abends als einfache Linie, Achse fest von 0 bis 4 ‰. */
+function Verlauf({ list }: { list: Entry[] }) {
+  const t0 = list[0].t;
+  const span = Math.max(1, list[list.length - 1].t - t0);
+  const pts = list.map((e) => ({ x: 20 + ((e.t - t0) / span) * 260, y: 90 - (e.v / 4) * 75 }));
+  return (
+    <figure className="pr-chart">
+      <svg viewBox="0 0 300 100" role="img" aria-label={list.map((e) => `${clock(e.t)} Uhr: ${fmt(e.v)}`).join(', ')}>
+        <line x1={10} x2={290} y1={90} y2={90} stroke="var(--muted)" />
+        <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--yellow)" strokeWidth={3} />
+        {pts.map((p, i) => (
+          <rect key={i} x={p.x - 4} y={p.y - 4} width={8} height={8} fill="var(--pink)" />
+        ))}
+      </svg>
+      <figcaption className="row between muted small">
+        <span>
+          {clock(t0)} Uhr: {fmt(list[0].v)}
+        </span>
+        <span>
+          {clock(list[list.length - 1].t)} Uhr: {fmt(list[list.length - 1].v)}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+type Phase = 'start' | 'tipp' | 'info' | 'test' | 'result';
 
 export default function Promille() {
-  const { players } = useStore();
-  const [who, setWho] = useState<string>(players[0].id);
-  const [phase, setPhase] = useState<'start' | 'tap' | 'mid' | 'color' | 'result'>('start');
-  const [n, setN] = useState(0);
-  const [pos, setPos] = useState(spot);
-  const [stroop, setStroop] = useState(card);
+  const { players, settings, addStat } = useStore();
+  const [who, setWho] = useState(players[0].id);
+  const [mode, setMode] = useState<'kurz' | 'voll'>('kurz');
+  const [phase, setPhase] = useState<Phase>('start');
+  const [step, setStep] = useState(0);
+  const [tipp, setTipp] = useState(1);
+  const [results, setResults] = useState<(number | null)[]>([]);
   const [history, setHistory] = useState(load);
-  const t0 = useRef(0);
-  const tapMs = useRef(0);
-  const errors = useRef(0);
+  const [spruch, setSpruch] = useState('');
+  const [party, setParty] = useState(0);
 
   const p = players.find((x) => x.id === who) ?? players[0];
-  const mine = (history[p.id] ?? []).filter((h) => Date.now() - h.t < 24 * 3600_000);
-  const value = mine.at(-1)?.v ?? 0;
-  const fmt = (v: number) => v.toFixed(1).replace('.', ',') + ' ‰';
+  const tests = mode === 'voll' ? DISZIPLINEN : DISZIPLINEN.filter((d) => KURZ.includes(d.id));
+  const test = tests[step];
+  const mine = history[p.id] ?? [];
+  const last = mine.at(-1);
+  const value = last?.v ?? 0;
+  const diff = dist(value, tipp);
 
-  const begin = (next: 'tap' | 'color') => {
-    setN(0);
-    t0.current = Date.now();
-    setPhase(next);
-    if (next === 'tap') errors.current = 0;
-  };
-
-  const hit = () => {
-    sfx.tick();
-    if (n + 1 < TARGETS) {
-      setN(n + 1);
-      setPos(spot());
+  const done = (penalty: number | null) => {
+    const all = [...results, penalty];
+    setResults(all);
+    if (step + 1 < tests.length) {
+      setStep(step + 1);
+      setPhase('info');
       return;
     }
-    tapMs.current = (Date.now() - t0.current) / TARGETS;
-    setPhase('mid');
-  };
-
-  const answer = (name: string) => {
-    if (name !== stroop.ink.n) {
-      errors.current++;
-      sfx.fail();
-      buzz(120);
-    } else sfx.tick();
-    if (n + 1 < WORDS) {
-      setN(n + 1);
-      setStroop(card());
-      return;
-    }
-    const v = score(tapMs.current, (Date.now() - t0.current) / WORDS, errors.current);
+    // Spaßwert: Durchschnitt aller messbaren Disziplinen auf 0–4 ‰ gestreckt
+    const ok = all.filter((x) => x !== null);
+    const v = Math.round((ok.reduce((a, b) => a + b, 0) / ok.length) * 40) / 10;
     const h = { ...history, [p.id]: [...mine, { t: Date.now(), v }] };
     setHistory(h);
     try {
@@ -95,63 +94,95 @@ export default function Promille() {
     } catch {
       /* kein Speicher */
     }
-    pick([sfx.fanfare, sfx.powerup])();
+    const worst = Math.max(...ok);
+    setSpruch(urteil(v) + (worst > 0.3 ? ' ' + pick(tests[all.indexOf(worst)].spott) : ''));
+    const d = dist(v, tipp);
+    if (d <= 0.3) setParty((n) => n + 1);
+    if (d > 1 && v < WASSER_AB) addStat(p.id, 'sips', 2);
+    sfx.fanfare();
+    buzz([80, 40, 160]);
     setPhase('result');
   };
 
+  const ranking = players
+    .map((x) => ({ x, e: history[x.id]?.at(-1) }))
+    .filter((r): r is { x: (typeof players)[number]; e: Entry } => !!r.e)
+    .sort((a, b) => b.e.v - a.e.v);
+
   return (
     <div className="screen">
+      <Confetti fire={party} />
       {phase === 'start' && (
         <>
           <h2 className="center">Wer muss pusten?</h2>
           <PlayerPicker selected={[p.id]} onToggle={setWho} />
-          <p className="center">Teil 1: Triff {TARGETS} Ziele, so schnell du kannst. Daneben zählt als Fehler.</p>
-          <Button big block color="yellow" onClick={() => begin('tap')}>
-            Test starten
+          <Seg
+            options={[
+              { value: 'kurz', label: 'Kurz (3 Tests)' },
+              { value: 'voll', label: 'Voll (6 Tests)' },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
+          <Button big block color="yellow" onClick={() => setPhase('tipp')}>
+            Zur Kontrolle
+          </Button>
+          {ranking.length > 0 && (
+            <>
+              <h2 className="center">Pegelstand der Runde</h2>
+              {ranking.map(({ x, e }) => (
+                <div key={x.id} className="row between">
+                  <PlayerChip player={x} />
+                  <span>
+                    <span className="muted small">{clock(e.t)} Uhr </span>
+                    <b style={{ color: 'var(--yellow)' }}>{fmt(e.v)}</b>
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      )}
+
+      {phase === 'tipp' && (
+        <>
+          <h2 className="center">{p.name}, schätz dich selbst ein</h2>
+          <div className="big-num center">{fmt(tipp)}</div>
+          <input className="pr-range" type="range" min={0} max={4} step={0.1} value={tipp} aria-label="Dein Tipp in Promille" onChange={(e) => setTipp(Number(e.target.value))} />
+          <p className="center">
+            Höchstens 0,3 daneben: Du verteilst {sips(3, settings.drinkMode)}. Mehr als 1,0 daneben: Du nimmst {sips(2, settings.drinkMode && !p.noAlcohol)}.
+          </p>
+          <Button
+            big
+            block
+            color="yellow"
+            onClick={() => {
+              setResults([]);
+              setStep(0);
+              setPhase('info');
+            }}
+          >
+            Tipp abgeben
           </Button>
         </>
       )}
 
-      {phase === 'tap' && (
+      {phase === 'info' && (
         <>
-          <p className="center">
-            {n} / {TARGETS}
+          <p className="center muted">
+            Test {step + 1} von {tests.length}
           </p>
-          <div className="sv-field" onPointerDown={(e) => e.target === e.currentTarget && errors.current++}>
-            <button key={n} className="sv-target" aria-label="Ziel" style={{ left: pos.x + '%', top: pos.y + '%' }} onPointerDown={hit} />
-          </div>
-        </>
-      )}
-
-      {phase === 'mid' && (
-        <>
-          <h2 className="center">Teil 2</h2>
-          <p className="center">
-            Tippe die <b>Farbe der Schrift</b> an, nicht das Wort, das dort steht.
-          </p>
-          <Button big block color="yellow" onClick={() => begin('color')}>
-            Weiter
+          <h1 className="center" style={{ color: 'var(--yellow)' }}>
+            {test.name}
+          </h1>
+          <p className="center">{test.info}</p>
+          <Button big block color="green" onClick={() => setPhase('test')}>
+            Los
           </Button>
         </>
       )}
 
-      {phase === 'color' && (
-        <>
-          <p className="center">
-            {n + 1} / {WORDS}
-          </p>
-          <div className="big-num center" style={{ color: stroop.ink.c, textShadow: 'none', padding: '40px 0' }}>
-            {stroop.word}
-          </div>
-          <div className="grid2">
-            {FARBEN.map((f) => (
-              <Button key={f.n} big silent color="ghost" onClick={() => answer(f.n)}>
-                {f.n}
-              </Button>
-            ))}
-          </div>
-        </>
-      )}
+      {phase === 'test' && <test.Comp key={test.id} onDone={done} />}
 
       {phase === 'result' && (
         <>
@@ -159,15 +190,32 @@ export default function Promille() {
             <PlayerChip player={p} selected />
           </div>
           <div className="big-num center">{fmt(value)}</div>
-          <p className="center" style={{ fontSize: 28 }}>
-            {URTEILE.find(([max]) => value < max)?.[1]}
+          <p className="center" style={{ fontSize: 26 }}>
+            {spruch}
           </p>
-          {mine.length > 1 && (
-            <div className="notice">
-              Heute bisher:{' '}
-              {mine.map((h) => `${new Date(h.t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr ${fmt(h.v)}`).join(' · ')}
-            </div>
-          )}
+          <div className="notice">
+            Dein Tipp war {fmt(tipp)}.{' '}
+            {diff <= 0.3
+              ? `Du kennst dich. Verteile ${sips(3, settings.drinkMode)}.`
+              : value >= WASSER_AB
+                ? 'Für dich gibt es jetzt ein großes Glas Wasser und eine Pause.'
+                : diff > 1
+                  ? `Völlig daneben. Nimm ${sips(2, settings.drinkMode && !p.noAlcohol)}.`
+                  : 'Knapp vorbei. Nichts passiert.'}
+          </div>
+          {tests.map((d, i) => {
+            const r = results[i];
+            return (
+              <div key={d.id} className="pr-row">
+                <span>{d.name}</span>
+                <div className="sv-meter">
+                  <div style={{ width: `${(r ?? 0) * 100}%`, background: (r ?? 0) < 0.35 ? 'var(--green)' : (r ?? 0) < 0.65 ? 'var(--yellow)' : 'var(--pink)' }} />
+                </div>
+                <span>{r === null ? '–' : fmt(r * 4)}</span>
+              </div>
+            );
+          })}
+          {mine.length > 1 && <Verlauf list={mine} />}
           <Button
             big
             block
