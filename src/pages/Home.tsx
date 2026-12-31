@@ -65,8 +65,8 @@ export default function Home() {
           block
           color="pink"
           onClick={() => {
-            // Nur Spiele, für die genug Leute eingetragen sind; Tools zählen nicht als Spiel.
-            const ok = GAMES.filter((g) => g.category !== 'tools' && players.length >= g.minPlayers);
+            // Nur Spiele, für die genug Leute eingetragen sind; Tools, Countdown und Alarm zählen nicht als Spiel.
+            const ok = GAMES.filter((g) => g.category !== 'tools' && !['silvester', 'chaos-alarm'].includes(g.id) && players.length >= g.minPlayers);
             sfx.powerup();
             nav('/spiel/' + ok[Math.floor(Math.random() * ok.length)].id);
           }}
