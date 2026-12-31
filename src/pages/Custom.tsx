@@ -1,9 +1,24 @@
-import { useState } from 'react';
-import { Button, LevelBadge, Panel, Seg, TopBar } from '../components/ui';
+import { useMemo, useState } from 'react';
+import { Button, LevelBadge, Panel, Rich, Seg, TopBar } from '../components/ui';
 import type { Level } from '../data/types';
 import { LEVELS } from '../lib/format';
 import { CUSTOM_LABELS, useStore, type CustomKey } from '../lib/store';
+import { useFill } from '../lib/hooks';
+import { pick } from '../lib/random';
 import { sfx } from '../lib/sound';
+
+/** Die Karte setzt den Satzanfang selbst davor. */
+const PREFIX: Partial<Record<CustomKey, RegExp>> = {
+  ichHabNochNie: /^(ich hab(e)? noch nie)\s*/i,
+  werWuerdeEher: /^(wer (hier )?würde (am )?eher(sten)?)\s*/i,
+};
+
+/** Satzanfang, Auslassungspunkte und Schlusszeichen weg, damit sie nicht doppelt auf der Karte stehen. */
+export function cleanCustom(key: CustomKey, text: string): string {
+  const t = text.trim();
+  if (!PREFIX[key]) return t;
+  return t.replace(/^[….\s]+/, '').replace(PREFIX[key], '').replace(/^[….\s]+/, '').replace(/[.?!…\s]+$/, '');
+}
 
 const HINTS: Record<CustomKey, string> = {
   wahrheit: 'Frage an die Person, die dran ist. z. B. „Wen hier würdest du nie küssen?“',
@@ -19,11 +34,16 @@ const HINTS: Record<CustomKey, string> = {
 };
 
 export default function Custom() {
-  const { custom, addCustom, removeCustom } = useStore();
+  const { custom, players, addCustom, removeCustom } = useStore();
+  const fill = useFill();
   const [key, setKey] = useState<CustomKey>('pflicht');
   const [text, setText] = useState('');
   const [level, setLevel] = useState<Level>(2);
   const list = custom[key] ?? [];
+  const clean = cleanCustom(key, text);
+  const unknown = clean.match(/\{(?!(?:p|p2|p3|ex|s:\d+)\})[^}]*\}?/g);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const preview = useMemo(() => fill(clean, players.length ? pick(players) : null).text, [clean, key]);
 
   return (
     <div className="app">
@@ -39,6 +59,13 @@ export default function Custom() {
         <Panel>
           <p className="muted small">{HINTS[key]}</p>
           <textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Dein Text …" maxLength={300} />
+          {unknown && <div className="notice">Unbekannt: {unknown.join(' ')}. Erlaubt sind {'{p} {p2} {p3} {s:2} {ex}'}.</div>}
+          {clean && !unknown && (
+            <p className="small">
+              <span className="muted">Vorschau:</span> {key === 'ichHabNochNie' ? 'Ich hab noch nie … ' : key === 'werWuerdeEher' ? 'Wer würde eher … ' : ''}
+              <Rich text={preview} />
+            </p>
+          )}
           <h3>Stufe</h3>
           <Seg
             options={([1, 2, 3, 4] as Level[]).map((l) => ({ value: l, label: `${LEVELS[l].emoji} ${LEVELS[l].name}` }))}
@@ -50,10 +77,10 @@ export default function Custom() {
           <Button
             color="green"
             block
-            disabled={!text.trim()}
+            disabled={!clean || !!unknown}
             onClick={() => {
               sfx.coin();
-              addCustom(key, { t: text.trim(), l: level });
+              addCustom(key, { t: clean, l: level });
               setText('');
             }}
           >
@@ -71,6 +98,20 @@ export default function Custom() {
                 <div>{p.t}</div>
                 <LevelBadge l={p.l} />
               </div>
+              <button
+                className="iconbtn"
+                aria-label="Bearbeiten"
+                onClick={() => {
+                  // Zurück ins Textfeld; ein angefangener Text bleibt als eigener Eintrag erhalten.
+                  if (clean && !unknown) addCustom(key, { t: clean, l: level });
+                  setText(p.t);
+                  setLevel(p.l);
+                  removeCustom(key, i);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                ✏️
+              </button>
               <button className="iconbtn" onClick={() => removeCustom(key, i)} aria-label="Löschen">
                 🗑
               </button>

@@ -1,3 +1,4 @@
+import { jugendfrei } from './stufen';
 import type { Prompt } from './types';
 import WER_WUERDE_EHER_x_1 from './more/WER_WUERDE_EHER.x-1';
 import WER_WUERDE_EHER_x_2 from './more/WER_WUERDE_EHER.x-2';
@@ -9,7 +10,7 @@ import WER_WUERDE_EHER_x_7 from './more/WER_WUERDE_EHER.x-7';
 import WER_WUERDE_EHER_x_8 from './more/WER_WUERDE_EHER.x-8';
 
 /** "Wer würde eher ..." – nur der Satzteil danach, klein beginnend, ohne Fragezeichen. */
-export const WER_WUERDE_EHER: Prompt[] = [
+export const WER_WUERDE_EHER: Prompt[] = jugendfrei([
   // ---------- Stufe 1: Harmlos ----------
   { t: 'beim Bundesheer als Erstes weinen', l: 1 },
   { t: 'in einer Zombie-Apokalypse als Erstes sterben', l: 1 },
@@ -377,4 +378,4 @@ export const WER_WUERDE_EHER: Prompt[] = [
   ...WER_WUERDE_EHER_x_6,
   ...WER_WUERDE_EHER_x_7,
   ...WER_WUERDE_EHER_x_8,
-];
+]);

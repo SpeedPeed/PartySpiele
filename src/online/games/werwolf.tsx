@@ -1,12 +1,14 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, Confetti, Panel, Seg, Toggle } from '../../components/ui';
 import { between, pick, shuffle } from '../../lib/random';
-import { buzz, sfx } from '../../lib/sound';
-import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, VoteGrid, WaitingFor } from '../kit';
+import { buzz, setSoundEnabled, setVibrationEnabled, sfx } from '../../lib/sound';
+import { useStore } from '../../lib/store';
+import { BigTitle, Countdown, HostButton, MemberChip, Reactions, Scoreboard, SecretCard, VoteGrid, WaitingFor, Wette } from '../kit';
+import { each } from '../core';
 import type { Member, OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
 
 export type Role = 'wolf' | 'seer' | 'witch' | 'hunter' | 'amor' | 'villager';
-type Step = 'amor' | 'wolves' | 'seer' | 'witch';
+type Step = 'amor' | 'lovers' | 'wolves' | 'seer' | 'witch';
 type Phase = 'setup' | 'roles' | 'night' | 'dawn' | 'discuss' | 'vote' | 'verdict' | 'end';
 type Cause = 'wolves' | 'poison' | 'lynch' | 'love' | 'hunter' | 'left';
 type Winner = 'village' | 'wolves' | 'lovers';
@@ -25,6 +27,8 @@ interface Opts {
   witch: boolean;
   hunter: boolean;
   amor: boolean;
+  /** Schonfrist: In Nacht 1 stirbt niemand. */
+  grace: boolean;
   discuss: number;
 }
 
@@ -36,6 +40,7 @@ export interface S {
   info: Record<string, Info>;
   alive: string[];
   confirmed: string[];
+  rolesDeadline: number;
   lovers: string[] | null;
   potions: { heal: boolean; poison: boolean };
   night: number;
@@ -61,6 +66,8 @@ export interface S {
   tally: Record<string, number>;
   winner: Winner | null;
   scores: Record<string, number>;
+  /** Tipps der Geister: Wer wird heute gelyncht? */
+  bets: Record<string, string>;
   goneSince: Record<string, number>;
 }
 
@@ -76,14 +83,25 @@ export type A =
   | { type: 'shoot'; target: string | null }
   | { type: 'next' }
   | { type: 'vote'; target: string }
+  | { type: 'bet'; on: string }
+  | { type: 'kick'; id: string }
   | { type: 'again' };
 
-export const NIGHT_SECS = 45;
+const NIGHT_SECS = 30;
+/** So lange bekommt die letzte Person nachts noch, sobald alle anderen fertig sind. */
+const LAST_SECS = 12;
+/** So lange bleibt das Ergebnis der Seherin mindestens stehen. */
+const SEER_SECS = 6;
+const LOVERS_SECS = 8;
+const ROLES_SECS = 40;
+/** Stimme für „Niemanden“. */
+const NOBODY = 'niemand';
 const HUNTER_SECS = 45;
 const VOTE_SECS = 90;
-const LEAVE_MS = 60000;
+// Zusammen mit der Karenz im Raum 3 Minuten: So lang dauert ein Telefonat.
+const LEAVE_MS = 150_000;
 
-export const ROLE_INFO: Record<Role, { name: string; emoji: string; desc: string; evil?: boolean }> = {
+const ROLE_INFO: Record<Role, { name: string; emoji: string; desc: string; evil?: boolean }> = {
   wolf: {
     name: 'Werwolf',
     emoji: '🐺',
@@ -99,6 +117,7 @@ export const ROLE_INFO: Record<Role, { name: string; emoji: string; desc: string
 
 const STEP_TEXT: Record<Step, string[]> = {
   amor: ['💘 Amor torkelt aus dem Wirtshaus, spannt den Bogen und schießt – hoffentlich triffts die Richtigen …', '💘 Amor hat zu viel Most erwischt und verteilt Liebespfeile …'],
+  lovers: ['💘 Irgendwo in Gaudingen haben zwei Herzen Feuer gefangen …'],
   wolves: [
     '🐺 Die Werwölfe erwachen und haben an ordentlichen Gusto auf Dorfbewohner …',
     '🐺 Aus dem Wald hört man Heulen. Die Wölfe suchen sich ihre Jause aus …',
@@ -129,14 +148,14 @@ const CAUSE_TEXT: Record<Cause, string> = {
 const hostId = (ctx: OnlineCtx) => ctx.players.find((p) => p.host)?.id;
 const presentIds = (ctx: OnlineCtx) => new Set(ctx.players.map((p) => p.id));
 
-export function suggestWolves(n: number) {
+function suggestWolves(n: number) {
   return n <= 6 ? 1 : n <= 10 ? 2 : 3;
 }
 function maxWolves(n: number) {
   return Math.max(1, Math.floor((n - 1) / 2));
 }
 
-export function assignRoles(ids: string[], o: Opts): Record<string, Role> {
+function assignRoles(ids: string[], o: Opts): Record<string, Role> {
   const shuffled = shuffle(ids);
   const n = ids.length;
   const wolves = Math.max(1, Math.min(o.wolves, maxWolves(n)));
@@ -196,7 +215,7 @@ function kill(s: S, initial: Death[]): S {
   }
   const hunters = deaths.filter((d) => s.roles[d.id] === 'hunter' && d.cause !== 'left').map((d) => d.id);
   const votes = { ...s.votes };
-  for (const v of Object.keys(votes)) if (!alive.includes(v) || !alive.includes(votes[v])) delete votes[v];
+  for (const v of Object.keys(votes)) if (!alive.includes(v) || (votes[v] !== NOBODY && !alive.includes(votes[v]))) delete votes[v];
   return { ...s, alive, votes, deaths: [...s.deaths, ...deaths], hunterQueue: [...s.hunterQueue, ...hunters] };
 }
 
@@ -207,11 +226,12 @@ function startHunter(s: S, ctx: OnlineCtx): S {
 }
 
 function beginStep(s: S, idx: number, ctx: OnlineCtx): S {
+  const fixed = s.steps[idx] === 'lovers' ? LOVERS_SECS : 0;
   return {
     ...s,
     stepIdx: idx,
-    stepMinEnd: ctx.now + between(6, 12) * 1000,
-    stepDeadline: ctx.now + NIGHT_SECS * 1000,
+    stepMinEnd: ctx.now + (fixed || between(6, 12)) * 1000,
+    stepDeadline: ctx.now + (fixed || NIGHT_SECS) * 1000,
     tapped: [],
     wolfVotes: {},
     seerPick: null,
@@ -221,14 +241,16 @@ function beginStep(s: S, idx: number, ctx: OnlineCtx): S {
   };
 }
 
+const isGrace = (s: S) => s.opts.grace && s.night === 1;
+
 function startNight(s: S, ctx: OnlineCtx): S {
   const night = s.night + 1;
   const steps: Step[] = [];
-  if (night === 1 && hasRole(s, 'amor')) steps.push('amor');
+  if (night === 1 && hasRole(s, 'amor')) steps.push('amor', 'lovers');
   steps.push('wolves');
   if (hasRole(s, 'seer')) steps.push('seer');
-  if (hasRole(s, 'witch')) steps.push('witch');
-  return beginStep({ ...s, phase: 'night', night, steps, victim: null, deaths: [], hunter: null, hunterQueue: [], lynched: null, tally: {}, votes: {} }, 0, ctx);
+  if (hasRole(s, 'witch') && !(s.opts.grace && night === 1)) steps.push('witch');
+  return beginStep({ ...s, phase: 'night', night, steps, victim: null, deaths: [], hunter: null, hunterQueue: [], lynched: null, tally: {}, votes: {}, bets: {} }, 0, ctx);
 }
 
 /** Who still has to tap in the current night step. */
@@ -244,7 +266,7 @@ function endStep(s: S, ctx: OnlineCtx): S {
     let picks = s.amorPicks;
     if (picks.length !== 2) picks = shuffle(s.alive).slice(0, 2);
     n = { ...n, lovers: picks.length === 2 ? picks : null };
-  } else if (step === 'wolves') {
+  } else if (step === 'wolves' && !isGrace(s)) {
     const wolves = aliveWith(s, 'wolf');
     const prey = s.alive.filter((id) => s.roles[id] !== 'wolf');
     const tally: Record<string, number> = {};
@@ -285,29 +307,32 @@ function dawn(s: S, ctx: OnlineCtx): S {
   return startHunter(n, ctx);
 }
 
-function resolveVote(s: S, ctx: OnlineCtx, force: boolean): S {
+/** Gelyncht wird nur, wenn mindestens die Hälfte der Lebenden abgestimmt hat und jemand vorne liegt. */
+export function resolveVote(s: S, ctx: OnlineCtx, force: boolean): S {
   const pres = presentIds(ctx);
   const voters = s.alive.filter((id) => pres.has(id));
   if (!force && (!voters.length || !voters.every((id) => s.votes[id]))) return s;
   const tally: Record<string, number> = {};
   for (const v of s.alive) {
     const t = s.votes[v];
-    if (t && s.alive.includes(t)) tally[t] = (tally[t] ?? 0) + 1;
+    if (t && (t === NOBODY || s.alive.includes(t))) tally[t] = (tally[t] ?? 0) + 1;
   }
   const max = Math.max(0, ...Object.values(tally));
   const top = Object.keys(tally).filter((id) => tally[id] === max);
   const base: S = { ...s, phase: 'verdict', tally, lynched: null };
-  if (top.length !== 1) return base;
+  const cast = Object.values(tally).reduce((a, b) => a + b, 0);
+  if (top.length !== 1 || top[0] === NOBODY || cast * 2 < s.alive.length) return base;
   return startHunter(kill({ ...base, lynched: top[0] }, [{ id: top[0], cause: 'lynch' }]), ctx);
 }
 
-function handleLeavers(s: S, ctx: OnlineCtx): S {
+function handleLeavers(s: S, ctx: OnlineCtx, out?: string): S {
   const pres = presentIds(ctx);
   let goneSince = s.goneSince;
   let changed = false;
   const kick: Death[] = [];
   for (const id of s.alive) {
-    if (pres.has(id)) {
+    if (id === out) kick.push({ id, cause: 'left' });
+    else if (pres.has(id)) {
       if (goneSince[id]) {
         goneSince = { ...goneSince };
         delete goneSince[id];
@@ -335,7 +360,12 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
   const alive = s.alive.includes(a.from);
   const step = s.phase === 'night' ? s.steps[s.stepIdx] : null;
   const myRole = s.roles[a.from];
-  const tap = (n: S): S => (n.tapped.includes(a.from) ? n : { ...n, tapped: [...n.tapped, a.from] });
+  const tap = (n: S): S => {
+    if (n.tapped.includes(a.from)) return n;
+    n = { ...n, tapped: [...n.tapped, a.from] };
+    // Gilt für jede Rolle gleich, verrät also nichts.
+    return s.alive.length > 2 && nightPending(n, ctx).length === 1 ? { ...n, stepDeadline: Math.min(n.stepDeadline, ctx.now + LAST_SECS * 1000) } : n;
+  };
 
   switch (a.type) {
     case 'opts': {
@@ -357,6 +387,7 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
         info,
         alive: ids,
         confirmed: [],
+        rolesDeadline: ctx.now + ROLES_SECS * 1000,
         lovers: null,
         potions: { heal: true, poison: true },
         night: 0,
@@ -370,6 +401,7 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
         lynched: null,
         tally: {},
         winner: null,
+        bets: {},
         goneSince: {},
       };
     }
@@ -384,11 +416,17 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
       if (step !== 'amor' || !alive || myRole !== 'amor' || a.a === a.b || !s.alive.includes(a.a) || !s.alive.includes(a.b)) return s;
       return tap({ ...s, amorPicks: [a.a, a.b] });
     case 'wolfVote':
-      if (step !== 'wolves' || !alive || myRole !== 'wolf' || !s.alive.includes(a.target) || s.roles[a.target] === 'wolf') return s;
+      if (step !== 'wolves' || isGrace(s) || !alive || myRole !== 'wolf' || !s.alive.includes(a.target) || s.roles[a.target] === 'wolf') return s;
       return tap({ ...s, wolfVotes: { ...s.wolfVotes, [a.from]: a.target } });
     case 'seer':
       if (step !== 'seer' || !alive || myRole !== 'seer' || s.seerPick || !s.alive.includes(a.target) || a.target === a.from) return s;
-      return tap({ ...s, seerPick: a.target, seerLog: [...s.seerLog, { night: s.night, target: a.target, evil: s.roles[a.target] === 'wolf' }] });
+      return tap({
+        ...s,
+        stepMinEnd: Math.max(s.stepMinEnd, ctx.now + SEER_SECS * 1000),
+        stepDeadline: Math.max(s.stepDeadline, ctx.now + SEER_SECS * 1000),
+        seerPick: a.target,
+        seerLog: [...s.seerLog, { night: s.night, target: a.target, evil: s.roles[a.target] === 'wolf' }],
+      });
     case 'witch': {
       if (step !== 'witch' || !alive || myRole !== 'witch' || s.tapped.includes(a.from)) return s;
       const heal = !!a.heal && s.potions.heal && !!s.victim;
@@ -413,8 +451,13 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
       return s;
     }
     case 'vote':
-      if (s.phase !== 'vote' || !alive || s.votes[a.from] || a.target === a.from || !s.alive.includes(a.target)) return s;
+      if (s.phase !== 'vote' || !alive || s.votes[a.from] || a.target === a.from || (a.target !== NOBODY && !s.alive.includes(a.target))) return s;
       return resolveVote({ ...s, votes: { ...s.votes, [a.from]: a.target } }, ctx, false);
+    case 'bet':
+      if ((s.phase !== 'discuss' && s.phase !== 'vote') || alive || s.bets[a.from] || (a.on !== NOBODY && !s.alive.includes(a.on))) return s;
+      return { ...s, bets: { ...s.bets, [a.from]: a.on } };
+    case 'kick':
+      return s.phase === 'setup' || s.phase === 'end' ? s : handleLeavers(s, ctx, a.id);
     case 'again':
       if (s.phase !== 'end' || !fromHost) return s;
       return { ...s, phase: 'setup', game: s.game + 1 };
@@ -432,7 +475,7 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
         return n;
       }
       if (n.phase === 'discuss' && ctx.now >= n.discussDeadline) return { ...n, phase: 'vote', votes: {}, voteDeadline: ctx.now + VOTE_SECS * 1000 };
-      if (n.phase === 'vote') return resolveVote(n, ctx, ctx.now >= n.voteDeadline);
+      if (n.phase === 'vote') return resolveVote(n, ctx, ctx.force || ctx.now >= n.voteDeadline);
       return n;
     }
   }
@@ -442,19 +485,20 @@ function reduce(s: S, a: (A | { type: 'tick' }) & { from: string }, ctx: OnlineC
 function checkRolesDone(s: S, ctx: OnlineCtx): S {
   const pres = presentIds(ctx);
   const need = s.alive.filter((id) => pres.has(id));
-  if (need.length && need.every((id) => s.confirmed.includes(id))) return startNight(s, ctx);
+  if (ctx.force || ctx.now >= s.rolesDeadline || (need.length && need.every((id) => s.confirmed.includes(id)))) return startNight(s, ctx);
   return s;
 }
 
 export function initState(ctx: OnlineCtx): S {
   return {
     phase: 'setup',
-    opts: { wolves: suggestWolves(ctx.players.length), seer: true, witch: true, hunter: true, amor: false, discuss: 120 },
+    opts: { wolves: suggestWolves(ctx.players.length), seer: true, witch: true, hunter: true, amor: false, grace: ctx.players.length <= 7, discuss: 120 },
     game: 1,
     roles: {},
     info: {},
     alive: [],
     confirmed: [],
+    rolesDeadline: 0,
     lovers: null,
     potions: { heal: true, poison: true },
     night: 0,
@@ -480,6 +524,7 @@ export function initState(ctx: OnlineCtx): S {
     tally: {},
     winner: null,
     scores: {},
+    bets: {},
     goneSince: {},
   };
 }
@@ -495,8 +540,7 @@ function asMember(id: string, s: S, players: Member[]): Member {
   return { id, ...i, host: false, joinedAt: 0 };
 }
 
-function RoleCard({ s, me, players, startOpen }: { s: S; me: Member; players: Member[]; startOpen?: boolean }) {
-  const [open, setOpen] = useState(!!startOpen);
+function RoleCard({ s, me, players, onOpen }: { s: S; me: Member; players: Member[]; onOpen?: () => void }) {
   const role = s.roles[me.id];
   if (!role) return null;
   const ri = ROLE_INFO[role];
@@ -504,43 +548,29 @@ function RoleCard({ s, me, players, startOpen }: { s: S; me: Member; players: Me
   const lover = s.lovers?.includes(me.id) ? s.lovers.find((x) => x !== me.id) : null;
   const pack = role === 'wolf' ? Object.keys(s.roles).filter((id) => s.roles[id] === 'wolf' && id !== me.id) : [];
   return (
-    <button
-      className="card"
-      style={{ '--cc': ri.evil ? '#ff2e88' : '#3dff6e', width: '100%', cursor: 'pointer' } as CSSProperties}
-      onClick={() => {
-        sfx.card();
-        setOpen((o) => !o);
-      }}
-    >
-      <div className="card-kicker">{open ? 'Deine Rolle · antippen zum Verdecken' : 'Deine Rolle · antippen zum Aufdecken'}</div>
-      {open ? (
-        <>
-          <div className="card-emoji">{ri.emoji}</div>
-          <div className="card-text pixel" style={{ fontSize: 16, color: ri.evil ? 'var(--pink)' : 'var(--green)' }}>
-            {ri.name.toUpperCase()}
-          </div>
-          <div className="small">{ri.desc}</div>
-          {pack.length > 0 && <div className="small">🐺 Dein Rudel: {pack.map((id) => m(id).name).join(', ')}</div>}
-          {lover && <div className="small">💘 Du bist verliebt in {m(lover).name}!</div>}
-          {role === 'witch' && (
-            <div className="small">
-              Tränke: {s.potions.heal ? '💚 Heilung' : '—'} · {s.potions.poison ? '☠️ Gift' : '—'}
-            </div>
-          )}
-          {role === 'seer' && s.seerLog.length > 0 && (
-            <div className="small">
-              {s.seerLog.map((l) => (
-                <div key={l.night + l.target}>
-                  Nacht {l.night}: {m(l.target).name} ist {l.evil ? '🐺 BÖSE' : '😇 gut'}
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="card-emoji">🂠</div>
+    <SecretCard color={ri.evil ? '#ff2e88' : '#3dff6e'} hint={s.phase === 'roles' ? undefined : 'Rolle & Notizen: antippen'} onOpen={onOpen}>
+      <div className="card-emoji">{ri.emoji}</div>
+      <div className="card-text pixel" style={{ fontSize: 16, color: ri.evil ? 'var(--pink)' : 'var(--green)' }}>
+        {ri.name.toUpperCase()}
+      </div>
+      <div className="small">{ri.desc}</div>
+      {pack.length > 0 && <div className="small">🐺 Dein Rudel: {pack.map((id) => m(id).name).join(', ')}</div>}
+      {lover && <div className="small">💘 Du bist verliebt in {m(lover).name}!</div>}
+      {role === 'witch' && (
+        <div className="small">
+          Tränke: {s.potions.heal ? '💚 Heilung' : '—'} · {s.potions.poison ? '☠️ Gift' : '—'}
+        </div>
       )}
-    </button>
+      {role === 'seer' && s.seerLog.length > 0 && (
+        <div className="small">
+          {s.seerLog.map((l) => (
+            <div key={l.night + l.target}>
+              Nacht {l.night}: {m(l.target).name} ist {l.evil ? '🐺 BÖSE' : '😇 gut'}
+            </div>
+          ))}
+        </div>
+      )}
+    </SecretCard>
   );
 }
 
@@ -586,6 +616,35 @@ function NightTask({ s, me, players, send }: { s: S; me: Member; players: Member
     </Panel>
   );
 
+  if (step === 'lovers') {
+    // Alle bekommen dieselbe Form, damit ein Blick aufs Nachbarhandy nichts verrät.
+    const other = s.lovers?.includes(me.id) ? s.lovers.find((id) => id !== me.id) : null;
+    return (
+      <Panel>
+        <p className="center">{other ? <>💘 Du bist verliebt in {m(other).name}! Stirbt eins, stirbt das andere mit.</> : <>💤 Amor hat dich verfehlt. Träum süß und lass dir nichts anmerken.</>}</p>
+        <p className="center small">{other ? 'Bleibt ihr als Letzte übrig, gewinnt ihr zu zweit.' : 'Lies ruhig mit, damit es nicht auffällt.'}</p>
+      </Panel>
+    );
+  }
+  const dummy = (
+    <div className="col">
+      <h3 className="center">Tippe auf die Person, die du am verdächtigsten findest</h3>
+      <SelectGrid ids={others} s={s} players={players} selected={[]} onPick={(id) => send({ type: 'tap', target: id })} />
+    </div>
+  );
+  if (step === 'wolves' && role === 'wolf' && isGrace(s)) {
+    const mates = aliveWith(s, 'wolf').filter((id) => id !== me.id);
+    return (
+      <div className="col">
+        <Panel>
+          <p className="center">
+            🐺 {mates.length ? <>Dein Rudel: {mates.map((id) => m(id).name).join(', ')}.</> : 'Du jagst allein.'} Heute gilt Schonfrist, gefressen wird erst morgen.
+          </p>
+        </Panel>
+        {done ? sleepy : dummy}
+      </div>
+    );
+  }
   if (step === 'wolves' && role === 'wolf') {
     const pack = aliveWith(s, 'wolf');
     const prey = s.alive.filter((id) => s.roles[id] !== 'wolf');
@@ -671,14 +730,8 @@ function NightTask({ s, me, players, send }: { s: S; me: Member; players: Member
       </div>
     );
   }
-  // dummy task – looks like a real one, is ignored
-  if (done) return sleepy;
-  return (
-    <div className="col">
-      <h3 className="center">Tippe auf die Person, die du am verdächtigsten findest</h3>
-      <SelectGrid ids={others} s={s} players={players} selected={[]} onPick={(id) => send({ type: 'tap', target: id })} />
-    </div>
-  );
+  // Schein-Aufgabe: sieht aus wie eine echte, wird ignoriert
+  return done ? sleepy : dummy;
 }
 
 function GhostNight({ s, players }: { s: S; players: Member[] }) {
@@ -687,6 +740,7 @@ function GhostNight({ s, players }: { s: S; players: Member[] }) {
   return (
     <Panel>
       <p className="small">👻 Geistermodus – du siehst alles:</p>
+      {step === 'lovers' && <div className="small">💘 Verliebt: {(s.lovers ?? []).map((id) => m(id).name).join(' & ')}</div>}
       {step === 'wolves' &&
         aliveWith(s, 'wolf').map((w) => (
           <div key={w} className="small">
@@ -744,7 +798,7 @@ function DeathList({ s, players, fill }: { s: S; players: Member[]; fill: VP['fi
           </Panel>
         );
       })}
-      <p className="center">{fill('🍺 Wer gestorben ist, nimmt {s:2} – auf das eigene Begräbnis!')}</p>
+      <p className="center">{fill('{s:2} auf das eigene Begräbnis!', s.deaths.map((d) => m(d.id)))}</p>
     </div>
   );
 }
@@ -774,6 +828,9 @@ function HunterBox({ s, me, players, send }: { s: S; me: Member; players: Member
 
 function View({ state: s, me, isHost, players, send, fill }: VP) {
   const [confetti, setConfetti] = useState(0);
+  /** Rolle in diesem Spiel schon einmal aufgedeckt? */
+  const [peeked, setPeeked] = useState(0);
+  const { settings } = useStore();
   const m = (id: string) => asMember(id, s, players);
   const pres = new Set(players.map((p) => p.id));
   const inGame = s.phase !== 'setup' && s.roles[me.id] !== undefined;
@@ -797,6 +854,18 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.phase, s.night]);
+
+  // Nachts keine Tipp-Töne und keine Vibration: Wer öfter tippt als die anderen, wäre sonst zu hören.
+  const night = s.phase === 'night';
+  useEffect(() => {
+    if (!night) return;
+    setSoundEnabled(false);
+    setVibrationEnabled(false);
+    return () => {
+      setSoundEnabled(settings.sound);
+      setVibrationEnabled(settings.vibration);
+    };
+  }, [night, settings.sound, settings.vibration]);
 
   if (s.phase === 'setup') {
     const n = players.length;
@@ -825,6 +894,7 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
             <Toggle label="🧪 Hexe" hint="1 Heiltrank + 1 Gifttrank" value={o.witch} onChange={(v) => set({ witch: v })} />
             <Toggle label="🏹 Jäger" value={o.hunter} onChange={(v) => set({ hunter: v })} />
             <Toggle label="💘 Amor" hint="Verliebt in Nacht 1 zwei Leute" value={o.amor} onChange={(v) => set({ amor: v })} />
+            <Toggle label="🛡️ Schonfrist" hint="In Nacht 1 stirbt niemand" value={o.grace} onChange={(v) => set({ grace: v })} />
             <h3>Diskussionszeit</h3>
             <Seg
               options={[60, 120, 180, 300].map((x) => ({ value: x, label: `${x / 60} min` }))}
@@ -834,7 +904,7 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
           </>
         ) : (
           <p className="center">
-            {[o.seer && '🔮 Seherin', o.witch && '🧪 Hexe', o.hunter && '🏹 Jäger', o.amor && '💘 Amor'].filter(Boolean).join(' · ') || 'Nur Dorfbewohner'} · {o.discuss / 60} min Diskussion
+            {[o.seer && '🔮 Seherin', o.witch && '🧪 Hexe', o.hunter && '🏹 Jäger', o.amor && '💘 Amor'].filter(Boolean).join(' · ') || 'Nur Dorfbewohner'} · {o.discuss / 60} min Diskussion{o.grace ? ' · 🛡️ Schonfrist' : ''}
           </p>
         )}
         <div className="row wrap">
@@ -851,6 +921,16 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
     );
   }
 
+  const lynchBet = !alive && (s.phase === 'discuss' || s.phase === 'vote') && (
+    <Wette
+      title="Wer wird heute gelyncht?"
+      fill={fill}
+      mine={s.bets[me.id]}
+      options={[...s.alive.map((id) => ({ value: id, label: m(id).avatar + ' ' + m(id).name })), { value: NOBODY, label: '🤷 Niemand' }]}
+      onPick={(on) => send({ type: 'bet', on })}
+    />
+  );
+
   if (!inGame && s.phase !== 'end') {
     return (
       <div className="col">
@@ -861,12 +941,18 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
             <MemberChip key={id} m={m(id)} />
           ))}
         </div>
+        {lynchBet}
+        <Reactions />
       </div>
     );
   }
 
   const ghostBanner = ghost && s.phase !== 'end' && (
-    <div className="notice">👻 Geistermodus – du bist tot. Schau zu, aber halt die Goschn!</div>
+    <>
+      <div className="notice">👻 Geistermodus – du bist tot. Schau zu, aber halt die Goschn!</div>
+      {(night || s.phase === 'discuss' || s.phase === 'vote') && <Reactions />}
+      {lynchBet}
+    </>
   );
 
   if (s.phase === 'roles') {
@@ -875,10 +961,11 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
       <div className="col">
         <BigTitle>Willkommen in Gaudingen</BigTitle>
         <p className="center small">Schau dir deine Rolle geheim an. Niemand darf mitschauen!</p>
-        <RoleCard s={s} me={me} players={players} />
+        <Countdown deadline={s.rolesDeadline} total={ROLES_SECS} />
+        <RoleCard key={s.game} s={s} me={me} players={players} onOpen={() => setPeeked(s.game)} />
         {!s.confirmed.includes(me.id) ? (
-          <Button color="green" block big onClick={() => send({ type: 'ok' })}>
-            Verstanden ✓
+          <Button color="green" block big disabled={peeked !== s.game} onClick={() => send({ type: 'ok' })}>
+            {peeked === s.game ? 'Verstanden ✓' : 'Zuerst Karte aufdecken'}
           </Button>
         ) : (
           <WaitingFor players={need.map(m)} done={s.confirmed} />
@@ -897,7 +984,7 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
         <Panel>
           <p className="center">{text}</p>
         </Panel>
-        <Countdown deadline={s.stepDeadline} total={NIGHT_SECS} />
+        <Countdown deadline={s.stepDeadline} total={step === 'lovers' ? LOVERS_SECS : NIGHT_SECS} />
         {ghost ? (
           <>
             {ghostBanner}
@@ -923,7 +1010,7 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
           <DeathList s={s} players={players} fill={fill} />
         ) : (
           <Panel glow="cyan">
-            <p className="center">🙌 A Wunder! Heute Nacht ist niemand gestorben.</p>
+            <p className="center">{isGrace(s) ? '🛡️ Schonfrist: In der ersten Nacht ist niemand gestorben.' : '🙌 A Wunder! Heute Nacht ist niemand gestorben.'}</p>
           </Panel>
         )}
         <HunterBox s={s} me={me} players={players} send={send} />
@@ -967,10 +1054,15 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
         <BigTitle color="var(--pink)">🪢 WER WIRD GELYNCHT?</BigTitle>
         <Countdown deadline={s.voteDeadline} total={VOTE_SECS} />
         {alive && !s.votes[me.id] ? (
-          <VoteGrid players={s.alive.map(m)} exclude={[me.id]} onVote={(id) => send({ type: 'vote', target: id })} />
+          <>
+            <VoteGrid players={s.alive.map(m)} exclude={[me.id]} onVote={(id) => send({ type: 'vote', target: id })} />
+            <Button color="ghost" block onClick={() => send({ type: 'vote', target: NOBODY })}>
+              🤷 Niemanden
+            </Button>
+          </>
         ) : (
           <>
-            {alive && <p className="center">Stimme abgegeben. Gleichstand = niemand stirbt.</p>}
+            {alive && <p className="center">Stimme abgegeben. Bei Gleichstand stirbt niemand.</p>}
             <WaitingFor players={voters.map(m)} done={Object.keys(s.votes)} />
           </>
         )}
@@ -1000,7 +1092,7 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
               .sort((a, b) => b[1] - a[1])
               .map(([id, c]) => (
                 <div className="score-row" key={id}>
-                  <MemberChip m={m(id)} />
+                  {id === NOBODY ? '🤷 Niemanden' : <MemberChip m={m(id)} />}
                   <span className="grow" />
                   <span className="val">
                     {'▮'.repeat(c)} {c}
@@ -1036,13 +1128,13 @@ function View({ state: s, me, isHost, players, send, fill }: VP) {
       <Confetti fire={confetti} />
       <BigTitle color={w === 'wolves' ? 'var(--pink)' : 'var(--green)'}>{title}</BigTitle>
       <p className="center">{text}</p>
-      {inGame && <p className="center">{isWinner(s, me.id, w) ? 'Leiwand – du hast gewonnen! 🏆' : 'Verloren. Prost trotzdem! 🍻'}</p>}
+      {inGame && <p className="center">{isWinner(s, me.id, w) ? 'Leiwand – du hast gewonnen! 🏆' : 'Verloren – nächstes Mal!'}</p>}
       <AllRoles s={s} players={players} />
       <Panel glow="pink">
         <p className="center">
-          {fill('🍺 Verlierer trinken {s:3}:')} {losers.map((id) => m(id).name).join(', ') || '–'}
+          Verloren, {fill('{s:3}', losers.map(m))}: {losers.map((id) => m(id).name).join(', ') || '–'}
         </p>
-        <p className="center small">{fill('Und wer gestorben ist, nimmt noch {s:1} extra.')}</p>
+        <p className="center small">{fill('Und wer gestorben ist: {s:1} extra.')}</p>
       </Panel>
       <Scoreboard players={Object.keys(s.scores).map(m)} scores={s.scores} title="Punkte (Sieg 2, tot gewonnen 1)" />
       <HostButton isHost={isHost} onClick={() => send({ type: 'again' })}>
@@ -1064,10 +1156,27 @@ export const werwolf: OnlineGameDef<S, A> = {
     'Nachts schauen ALLE aufs Handy und tippen etwas – wer keine Aufgabe hat, kriegt eine Schein-Aufgabe. So verrät niemand seine Rolle.',
     'Die Wölfe wählen ein Opfer, die Seherin durchschaut eine Person, die Hexe darf einmal heilen und einmal vergiften. Amor verliebt in der ersten Nacht zwei Leute.',
     'Am Morgen werden die Toten verkündet. Stirbt der Jäger, nimmt er jemanden mit.',
-    'Dann wird diskutiert und abgestimmt – die Mehrheit wird gelyncht, bei Gleichstand niemand.',
+    'Mit Schonfrist stirbt in der ersten Nacht niemand: Die Wölfe lernen sich nur kennen, die Hexe schläft.',
+    'Dann wird diskutiert und abgestimmt. Wer die meisten Stimmen hat, wird gelyncht – aber nur, wenn mindestens die Hälfte abgestimmt hat. Bei Gleichstand oder „Niemanden“ stirbt keiner.',
     'Das Dorf gewinnt, wenn alle Wölfe tot sind. Die Wölfe gewinnen, wenn sie gleich viele sind wie der Rest. Das Liebespaar gewinnt, wenn nur noch die zwei übrig sind.',
-    'Tote sind Geister: Sie sehen alles, sagen aber nix. Wer stirbt, trinkt 2 Schlucke.',
+    'Tote sind Geister: Sie sehen alles, sagen aber nix und wetten, wer gelyncht wird. Richtig getippt = {s:1} verteilen.',
+    'Wer stirbt: {s:2} und am Ende {s:1} extra. Für die Verlierer {s:3}.',
+    'Ist ein Handy länger als 3 Minuten weg, ist die Person draußen.',
   ],
+  open: ['dawn', 'verdict', 'end'],
+  active: (s) => (s.phase === 'setup' || s.phase === 'end' ? [] : s.alive),
+  pending(s, players) {
+    const done = s.phase === 'roles' ? s.confirmed : s.phase === 'vote' ? Object.keys(s.votes) : null;
+    return done ? s.alive.filter((id) => !done.includes(id) && players.some((p) => p.id === id)) : [];
+  },
+  bilanz(s) {
+    if (s.phase === 'verdict') return { geben: each(Object.keys(s.bets).filter((id) => s.bets[id] === (s.lynched ?? NOBODY)), 1) };
+    if (s.phase !== 'end' || !s.winner) return null;
+    const ids = Object.keys(s.roles);
+    const won = ids.filter((id) => isWinner(s, id, s.winner!));
+    // Tod 2 + 1 extra, Niederlage 3; erst am Ende gebucht, weil der Jäger mitten in der Phase schießt.
+    return { siege: each(won, 3), strafen: Object.fromEntries(ids.map((id) => [id, (s.alive.includes(id) ? 0 : 3) + (won.includes(id) ? 0 : 3)])) };
+  },
   init: initState,
   reduce,
   View,

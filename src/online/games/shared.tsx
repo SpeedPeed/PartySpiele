@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Button, Confetti, Panel, Seg } from '../../components/ui';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, HostButton, MemberChip, Scoreboard, present, useSecondsLeft } from '../kit';
-import type { Member } from '../types';
+import type { Fill, Member } from '../types';
 
 /* ------------------------------------------------------------------ text */
 
@@ -37,13 +37,13 @@ export function levenshtein(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** Ist `guess` (nach Normalisierung) dasselbe wie `target`? Bei Zielwörtern > 5 Zeichen ist 1 Tippfehler erlaubt. */
-export function matches(guess: string, target: string): boolean {
+/** Ist `guess` (nach Normalisierung) dasselbe wie `target`? Bei Zielwörtern mit mehr als `over` Zeichen ist 1 Tippfehler erlaubt. */
+export function matches(guess: string, target: string, over = 5): boolean {
   const g = normalize(guess);
   const t = normalize(target);
   if (!g || !t) return false;
   if (g === t) return true;
-  return t.length > 5 && levenshtein(g, t) <= 1;
+  return t.length > over && levenshtein(g, t) <= 1;
 }
 
 /** Zahl aus Eingabe wie "3.798", "64,75", "20 130", "1.441,5" lesen. */
@@ -65,8 +65,8 @@ export function parseNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function fmtNum(n: number): string {
-  return n.toLocaleString('de-AT', { maximumFractionDigits: 2 });
+export function fmtNum(n: number, group = true): string {
+  return n.toLocaleString('de-AT', { maximumFractionDigits: 2, useGrouping: group });
 }
 
 /* ---------------------------------------------------------------- reducer helpers */
@@ -170,7 +170,7 @@ export function SetupScreen({
         </>
       ) : (
         <Panel>
-          <p className="center pulse">Der Host stellt das Spiel ein … 🍻</p>
+          <p className="center pulse">Der Host stellt das Spiel ein …</p>
         </Panel>
       )}
     </div>
@@ -193,7 +193,7 @@ export function FinalScreen({
   scores: Record<string, number>;
   me: Member;
   isHost: boolean;
-  fill: (t: string) => string;
+  fill: Fill;
   onAgain: () => void;
   unit?: string;
   title?: string;
@@ -203,13 +203,13 @@ export function FinalScreen({
   const val = (id: string) => scores[id] ?? 0;
   const max = players.length ? Math.max(...players.map((p) => val(p.id))) : 0;
   const min = players.length ? Math.min(...players.map((p) => val(p.id))) : 0;
-  const winners = players.filter((p) => val(p.id) === max);
+  const winners = max > 0 ? players.filter((p) => val(p.id) === max) : [];
   const losers = players.length > 1 && min < max ? players.filter((p) => val(p.id) === min) : [];
   const iWon = winners.some((w) => w.id === me.id);
   const iLost = losers.some((l) => l.id === me.id);
 
   useEffect(() => {
-    setBoom(Date.now());
+    if (winners.length) setBoom(Date.now());
     if (iWon) {
       sfx.fanfare();
       buzz([60, 40, 60, 40, 200]);
@@ -221,17 +221,20 @@ export function FinalScreen({
     <div className="col">
       <Confetti fire={boom} />
       <BigTitle>🏆 {title} 🏆</BigTitle>
-      <Panel glow="yellow" className="center">
-        <div className="muted small">{winners.length > 1 ? 'Sieger (Gleichstand!)' : 'Sieger'}</div>
-        <div style={{ fontSize: 56, lineHeight: 1.1 }}>{winners.map((w) => w.avatar).join(' ')}</div>
-        <div className="pixel" style={{ fontSize: 14, color: 'var(--yellow)', lineHeight: 1.6 }}>
-          {winners.map((w) => w.name).join(' & ')}
-        </div>
-        {iWon && <div style={{ color: 'var(--green)', fontSize: 24 }}>Leiwand, DU hast gewonnen! 🥳</div>}
-      </Panel>
+      {!winners.length && <div className="notice center">Null Punkte für alle! Keiner hat was gerissen: {fill('{s:1}')} für die ganze Runde.</div>}
+      {winners.length > 0 && (
+        <Panel glow="yellow" className="center">
+          <div className="muted small">{winners.length > 1 ? 'Sieger (Gleichstand!)' : 'Sieger'}</div>
+          <div style={{ fontSize: 56, lineHeight: 1.1 }}>{winners.map((w) => w.avatar).join(' ')}</div>
+          <div className="pixel" style={{ fontSize: 14, color: 'var(--yellow)', lineHeight: 1.6 }}>
+            {winners.map((w) => w.name).join(' & ')}
+          </div>
+          {iWon && <div style={{ color: 'var(--green)', fontSize: 24 }}>Leiwand, DU hast gewonnen! 🥳</div>}
+        </Panel>
+      )}
       {losers.length > 0 && (
         <div className="notice center">
-          🍺 Letzter Platz: <b>{losers.map((l) => l.name).join(' & ')}</b> – {fill('{s:3}')}! {iLost ? 'Oida, das bist du. Prost!' : 'Prost!'}
+          Letzter Platz: <b>{losers.map((l) => l.name).join(' & ')}</b> – {fill('{s:3}', losers)}! {iLost ? 'Oida, das bist du.' : ''}
         </div>
       )}
       {children}

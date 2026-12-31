@@ -21,7 +21,7 @@
 .sv-paper .name { color: inherit; }
 .sv-paper mark { background: none; color: #a3102f; font-weight: bold; }
 
-.sv-canvas { width: 100%; aspect-ratio: 1; touch-action: none; background: #f1e8d2; box-shadow: 0 0 0 4px var(--shadow); display: block; }
+.sv-canvas { width: 100%; max-width: calc(100dvh - 180px); margin: 0 auto; aspect-ratio: 1; touch-action: none; background: #f1e8d2; box-shadow: 0 0 0 4px var(--shadow); display: block; }
 
 .sv-field { position: relative; height: 420px; max-height: 60vh; background: var(--panel); box-shadow: 0 0 0 4px var(--shadow); touch-action: none; }
 .sv-target { position: absolute; width: 60px; height: 60px; border: none; background: var(--pink); box-shadow: inset 0 0 0 10px var(--pink), inset 0 0 0 20px #fff; cursor: pointer; transform: translate(-50%, -50%); }
@@ -39,3 +39,10 @@
 .pr-chart svg { width: 100%; display: block; }
 
 @media (prefers-reduced-motion: reduce) { .sv-num { animation: none; } }
+
+.sv-bild { display: flex; flex-direction: column; min-width: 0; padding: 6px; border: none; cursor: pointer; background: #f1e8d2; color: #1c1710; box-shadow: 0 0 0 3px var(--shadow); font-size: 20px; }
+
+.ga-notiert { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 18px; color: var(--green); }
+.ga-notiert .who-undo { flex: none; min-height: 40px; }
+.ga-wette.on { background: var(--yellow); }
+.sv-rollen .btn { min-height: 46px; padding: 8px 12px; }

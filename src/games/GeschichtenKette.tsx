@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ACTIVITY_WORDS } from '../data/activity';
 import { STORY_STARTS } from '../data/neueSpiele';
-import { useCountdown, useDeck } from '../lib/hooks';
+import { useCountdown, useDeck, useTurn } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
 import { drawN } from '../lib/random';
@@ -18,13 +18,13 @@ type Phase = 'ready' | 'go' | 'fail';
 /** Reihum die Geschichte weitererzählen – mit einem Pflichtwort. Je länger die Kette, desto teurer der Absturz. */
 export default function GeschichtenKette() {
   const drawWord = useDeck('geschichtenKette', WORDS);
-  const { players, settings, addStat } = useStore();
-  const [idx, setIdx] = useState(0);
+  const { settings, addStat } = useStore();
+  const turn = useTurn();
   const [start, setStart] = useState(() => drawN('story-start', STORY_STARTS, 1)[0]);
   const [chain, setChain] = useState(0);
   const [word, setWord] = useState('');
   const [phase, setPhase] = useState<Phase>('ready');
-  const cur = players[idx % players.length];
+  const cur = turn.current!;
   const penalty = Math.min(MAX_PENALTY, chain + 1);
 
   const fail = () => {
@@ -47,14 +47,14 @@ export default function GeschichtenKette() {
     timer.stop();
     sfx.coin();
     setChain((c) => c + 1);
-    setIdx((i) => i + 1);
+    turn.next();
     setPhase('ready');
   };
 
   const restart = () => {
     setStart(drawN('story-start', STORY_STARTS, 1)[0]);
     setChain(0);
-    setIdx((i) => i + 1);
+    turn.next();
     setPhase('ready');
     sfx.whoosh();
   };
@@ -73,7 +73,7 @@ export default function GeschichtenKette() {
             <span className="pixel small">erzählt weiter</span>
           </div>
           <p className="center muted small">
-            Du bekommst ein Pflichtwort und hast {SECS} Sekunden, um es in den nächsten Satz der Geschichte einzubauen. Absturz kostet jetzt {sips(penalty, settings.drinkMode)}.
+            Du bekommst ein Pflichtwort und hast {SECS} Sekunden, um es in den nächsten Satz der Geschichte einzubauen. Absturz kostet jetzt {sips(penalty, settings.drinkMode && !cur.noAlcohol)}.
           </p>
           <Button big block color="yellow" onClick={go}>
             Wort ziehen 🎲

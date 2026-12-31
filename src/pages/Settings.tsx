@@ -5,7 +5,7 @@ import { useStore } from '../lib/store';
 import { supabaseConfig } from '../online/supabase';
 
 export default function Settings() {
-  const { settings, setSettings, resetStats } = useStore();
+  const { settings, drinkSetting, setSettings } = useStore();
   const [url, setUrl] = useState(settings.supabaseUrl);
   const [key, setKey] = useState(settings.supabaseKey);
   const [saved, setSaved] = useState(false);
@@ -18,9 +18,9 @@ export default function Settings() {
         <Panel>
           <h2 style={{ marginTop: 0 }}>Spielmodus</h2>
           <Toggle
-            label={settings.drinkMode ? '🍺 Trinkspiel-Modus' : '⭐ Alkoholfrei-Modus'}
-            hint={settings.drinkMode ? 'Strafen werden in Schlucken angegeben.' : 'Statt Schlucken gibt’s Strafpunkte – perfekt ohne Alkohol.'}
-            value={settings.drinkMode}
+            label={drinkSetting ? '🍺 Trinkspiel-Modus' : '⭐ Alkoholfrei-Modus'}
+            hint={drinkSetting ? 'Strafen werden in Schlucken angegeben. Spielen alle alkoholfrei, gibt es automatisch Strafpunkte.' : 'Statt Schlucken gibt’s Strafpunkte – perfekt ohne Alkohol.'}
+            value={drinkSetting}
             onChange={(v) => setSettings({ drinkMode: v })}
           />
         </Panel>
@@ -56,19 +56,6 @@ export default function Settings() {
             }}
           >
             {saved ? '✔ Gespeichert' : 'Speichern'}
-          </Button>
-        </Panel>
-
-        <Panel>
-          <h2 style={{ marginTop: 0 }}>Daten</h2>
-          <Button
-            color="red"
-            block
-            onClick={() => {
-              if (confirm('Alle Statistiken des Abends löschen?')) resetStats();
-            }}
-          >
-            Statistik zurücksetzen
           </Button>
         </Panel>
 

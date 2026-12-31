@@ -50,12 +50,25 @@ export class Deck<T> {
       for (const h of this.hashes) this.seen.delete(h);
       free = this.hashes.map((_, i) => i);
     }
+    // Zuerst die Stufe gleich verteilt ziehen, sonst gehen kleine Stapel (Eskalation, Spicy) in den großen unter.
+    const levels = new Set(this.items.map(levelOf));
+    if (levels.size > 1) {
+      const l = pick([...levels]);
+      const same = this.hashes.flatMap((_, i) => (levelOf(this.items[i]) === l ? [i] : []));
+      free = same.filter((i) => !this.seen.has(this.hashes[i]));
+      if (!free.length) {
+        for (const i of same) this.seen.delete(this.hashes[i]);
+        free = same;
+      }
+    }
     const i = pick(free);
     this.seen.add(this.hashes[i]);
     save(this.key, this.seen);
     return this.items[i];
   }
 }
+
+const levelOf = (x: unknown) => (x as { l?: number } | null)?.l;
 
 function hash(s: string): string {
   let h = 0x811c9dc5;

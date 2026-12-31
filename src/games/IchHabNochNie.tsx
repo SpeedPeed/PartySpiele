@@ -15,6 +15,7 @@ export default function IchHabNochNie() {
       format={(x) => '… ' + x.t + '.'}
       color="#19e3ff"
       footer={() => <p className="center muted">Wer es schon getan hat: {sips(1, settings.drinkMode)}!</p>}
+      drinkers
     />
   );
 }

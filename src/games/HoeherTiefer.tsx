@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { WhoDrinks } from '../components/RoundSheet';
 import { Button, Confetti, PlayerChip, RANK_NAME, type PlayingCardData } from '../components/ui';
 import { useTurn } from '../lib/hooks';
 import { buzz, sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
-import { FlipCard, LogSipsButton, freshDeck, useSipsFor } from './gameKit';
+import { FlipCard, freshDeck, useSipsFor } from './gameKit';
+import { Notiert, useBuchen, useTapLock, useWetten, WettErgebnis, WettKnopf, type Buchung } from './rundeKit';
 import './arcadeGames.css';
 
 const BEST_KEY = 'gaudi-hoeher-tiefer-best';
@@ -34,7 +36,10 @@ function saveBest(b: Best) {
   }
 }
 
-type Outcome = { kind: 'ok' | 'same' | 'bad'; n: number; card: PlayingCardData } | null;
+type Outcome = { kind: 'ok' | 'same' | 'bad' | 'gift'; n: number; card: PlayingCardData; booked?: Buchung } | null;
+
+/** Ab dieser Serie darf man weitergeben; darauf wird auch gewettet. */
+const ZIEL = 3;
 
 const cardName = (c: PlayingCardData) => `${RANK_NAME[c.rank] ?? c.rank} ${c.suit}`;
 
@@ -57,10 +62,13 @@ export default function HoeherTiefer() {
   const [shuffled, setShuffled] = useState(false);
 
   const cur = turn.current;
-  const waiting = outcome?.kind === 'bad';
+  const waiting = outcome?.kind === 'bad' || outcome?.kind === 'gift';
+  const buchen = useBuchen();
+  const wetten = useWetten();
+  const free = useTapLock();
 
   const guess = (up: boolean) => {
-    if (waiting) return;
+    if (waiting || !free()) return;
     let d = deck;
     let reshuffled = false;
     if (!d.length) {
@@ -76,7 +84,7 @@ export default function HoeherTiefer() {
     sfx.card();
 
     if (next.rank === prev.rank) {
-      setOutcome({ kind: 'same', n: 1, card: next });
+      setOutcome({ kind: 'same', n: 1, card: next, booked: buchen(players.map((p) => ({ p, n: 1 }))) });
       setTimeout(() => {
         sfx.powerup();
         buzz([60, 40, 60]);
@@ -87,6 +95,7 @@ export default function HoeherTiefer() {
     if (ok) {
       const s = streak + 1;
       setStreak(s);
+      if (s === ZIEL) wetten.settle(true);
       setOutcome({ kind: 'ok', n: s, card: next });
       setTimeout(() => (s % 5 === 0 ? sfx.fanfare() : sfx.success()), 220);
       if (s > best.streak) {
@@ -97,7 +106,8 @@ export default function HoeherTiefer() {
       }
     } else {
       const n = Math.max(1, streak);
-      setOutcome({ kind: 'bad', n, card: next });
+      if (streak < ZIEL) wetten.settle(false);
+      setOutcome({ kind: 'bad', n, card: next, booked: cur ? buchen([{ p: cur, n }]) : [] });
       setTimeout(() => {
         sfx.fail();
         buzz([150, 60, 250]);
@@ -110,11 +120,12 @@ export default function HoeherTiefer() {
   const passOn = () => {
     setStreak(0);
     setOutcome(null);
+    wetten.clear();
     turn.next();
     sfx.whoosh();
   };
 
-  const hot = streak >= 3;
+  const hot = streak >= ZIEL;
 
   return (
     <div className={'screen' + (shaking ? ' shake' : '')}>
@@ -134,7 +145,7 @@ export default function HoeherTiefer() {
         <span style={{ fontSize: 12 }}> {hot ? '🔥 SERIE' : 'SERIE'}</span>
       </div>
 
-      <div className="ga-card-stage" style={{ minHeight: 240 }}>
+      <div className="ga-card-stage">
         <FlipCard card={card} flipKey={flip} big />
       </div>
 
@@ -147,21 +158,32 @@ export default function HoeherTiefer() {
       {outcome?.kind === 'same' && (
         <div className="ga-result meh" key={flip}>
           <div className="ga-big">GLEICH! 🍻</div>
-          <p>Alle trinken {sipsFor(1)}! Die Serie läuft weiter.</p>
+          <p>Alle nehmen {sipsFor(1)}! Die Serie läuft weiter.</p>
         </div>
       )}
       {outcome?.kind === 'bad' && (
         <div className="ga-result bad" key={flip}>
           <div className="ga-big">OIDA! ✘</div>
           <p>
-            {cardName(outcome.card)} – {cur ? cur.name : 'du'} kassierst <b>{sipsFor(outcome.n, cur)}</b>
+            {cardName(outcome.card)} – {cur ? `${cur.name} kassiert` : 'du kassierst'} <b>{sipsFor(outcome.n, cur)}</b>
             {streak > 1 ? ` (Serie von ${streak})` : ''}.
           </p>
-          <div className="row center">
-            <LogSipsButton key={flip} player={cur} n={outcome.n} />
-          </div>
         </div>
       )}
+      {outcome?.kind === 'gift' && (
+        <>
+          <div className="ga-result ok">
+            <div className="ga-big">SERIE GESICHERT ✔</div>
+            <p>
+              {cur ? `${cur.name} verteilt` : 'Du verteilst'} <b>{sipsFor(outcome.n)}</b>.
+            </p>
+          </div>
+          <WhoDrinks label="Wer bekommt sie?" />
+        </>
+      )}
+      <Notiert key={'n' + flip} list={outcome?.booked ?? []} />
+      <WettErgebnis w={wetten} />
+      {!outcome && <WettKnopf w={wetten} frage={`Schafft ${cur?.name} eine ${ZIEL}er-Serie?`} spielt={cur} />}
       {!outcome && <p className="center muted">Ist die nächste Karte höher oder tiefer? Ass ist hoch.</p>}
       {shuffled && <p className="center muted small">Stapel neu gemischt!</p>}
 
@@ -179,12 +201,12 @@ export default function HoeherTiefer() {
               ▼ Tiefer
             </Button>
           </div>
-          {streak >= 3 && (
-            <Button color="cyan" block onClick={passOn}>
-              🤝 Weitergeben (Serie sichern)
+          {streak >= ZIEL && (
+            <Button color="cyan" block onClick={() => free() && setOutcome({ kind: 'gift', n: streak - 2, card })}>
+              🤝 Aufhören und {sipsFor(streak - 2)} verteilen
             </Button>
           )}
-          {streak > 0 && streak < 3 && <p className="center muted small">Noch {3 - streak} richtig, dann darfst du weitergeben.</p>}
+          {streak > 0 && streak < ZIEL && <p className="center muted small">Noch {ZIEL - streak} richtig, dann darfst du aufhören und verteilen.</p>}
         </>
       )}
     </div>

@@ -334,7 +334,7 @@ export default function Reaktion() {
           } else if (phase === 'result') {
             const p = res?.penalties[i];
             main = z.foul ? 'FEHLSTART' : z.time !== null ? `${z.time} ms` : '💤 —';
-            sub = res?.winner === i ? '🏆 Sieg! +1' : p ? `${p.why}: ${pen(c, p.n)} 🍺` : ranks[i] ? `Platz ${ranks[i]}` : '';
+            sub = res?.winner === i ? '🏆 Sieg! +1' : p ? `${p.why}: ${pen(c, p.n)}` : ranks[i] ? `Platz ${ranks[i]}` : '';
           }
           return (
             <div key={i} className={cls} style={{ '--zc': c.color } as CSSProperties} onPointerDown={(e) => onDown(i, e)}>

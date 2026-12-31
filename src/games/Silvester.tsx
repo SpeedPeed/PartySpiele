@@ -1,15 +1,25 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BigCountdown } from '../components/PartyHost';
-import { Button, PromptCard } from '../components/ui';
+import { Button, PlayerChip, PromptCard, Rich } from '../components/ui';
 import { VORSAETZE } from '../data/silvester';
-import { newYear } from '../lib/alarm';
-import { useDeck, useFill, useTurn } from '../lib/hooks';
+import { newYear, vorsatzJahr } from '../lib/alarm';
+import { useDeck, useFill, useStored, useTurn } from '../lib/hooks';
 import { sfx } from '../lib/sound';
+import { useStore } from '../lib/store';
 
 export default function Silvester() {
   const draw = useDeck('vorsaetze', VORSAETZE);
   const fill = useFill();
   const turn = useTurn();
+  const nav = useNavigate();
+  const { players } = useStore();
+  const jahr = vorsatzJahr();
+  const [saved, setSaved] = useStored<{ jahr: number; texte: Record<string, string> }>('gaudi-vorsaetze', { jahr, texte: {} });
+  const texte = saved.jahr === jahr ? saved.texte : {};
+  // Zuerst alle, die noch keinen Vorsatz haben, dann reihum.
+  const offen = players.filter((p) => !texte[p.id]);
+  const dran = turn.current && offen.length && texte[turn.current.id] ? offen[0] : turn.current;
   const [now, setNow] = useState(Date.now());
   const [text, setText] = useState('');
   const [n, setN] = useState(0);
@@ -35,19 +45,50 @@ export default function Silvester() {
         Generalprobe (10 Sekunden)
       </Button>
       {text && <PromptCard kicker="Vorsatz fürs neue Jahr" text={text} color="#ffe03a" cardKey={n} />}
-      <Button
-        big
-        block
-        color="yellow"
-        onClick={() => {
-          setText(fill(draw() ?? '', turn.current).text);
-          setN((x) => x + 1);
-          turn.next();
-          sfx.card();
-        }}
-      >
-        Vorsatz ziehen
-      </Button>
+      {players.length > 0 && !offen.length && (
+        <div className="ok-notice center">Alle haben einen Vorsatz. 📸 Jetzt Gruppenfoto: zusammenrücken und lachen!</div>
+      )}
+      {players.length > 1 && offen.length > 0 && offen.length < players.length && (
+        <div className="row wrap center">
+          <span className="muted small">Noch ohne Vorsatz:</span>
+          {offen.map((p) => (
+            <PlayerChip key={p.id} player={p} />
+          ))}
+        </div>
+      )}
+      {Object.keys(texte).length > 0 && (
+        <details>
+          <summary>Alle Vorsätze für {jahr}</summary>
+          {players
+            .filter((p) => texte[p.id])
+            .map((p) => (
+              <p key={p.id}>
+                {p.avatar} <Rich text={texte[p.id]} />
+              </p>
+            ))}
+        </details>
+      )}
+      {dran ? (
+        <Button
+          big
+          block
+          color="yellow"
+          onClick={() => {
+            const t = fill((draw() ?? '').replaceAll('{jahr}', String(jahr)), dran).text;
+            setText(t);
+            setSaved({ jahr, texte: { ...texte, [dran.id]: t } });
+            setN((x) => x + 1);
+            turn.set(players[(players.indexOf(dran) + 1) % players.length].id);
+            sfx.card();
+          }}
+        >
+          Vorsatz für {dran.name}
+        </Button>
+      ) : (
+        <Button big block color="yellow" onClick={() => nav('/spieler')}>
+          Für Vorsätze: Spieler eintragen
+        </Button>
+      )}
     </div>
   );
 }

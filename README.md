@@ -8,7 +8,11 @@ Die App läuft als **Progressive Web App**: Link im Handy-Browser öffnen, dann 
 
 - **Inhalts-Stufen**: 😇 Harmlos · 🎉 Party · 🔥 Eskalation · 🌶️ Spicy 18+ (frei kombinierbar)
 - **Trinkspiel- oder Alkoholfrei-Modus**: Schlucke ↔ Strafpunkte, zusätzlich pro Spieler „alkoholfrei“ einstellbar
-- **Spielerliste**: Namen werden in Aufgaben eingesetzt, Schluck-Zähler und „Hall of Fame“ mit Titeln des Abends
+- **Spielerliste**: Namen werden in Aufgaben eingesetzt. Wer kurz weg ist, wird pausiert. Wer später kommt, steigt mitten im Spiel ein
+- **Runde-Menü** (🍺 oben in jedem Spiel): Schlucke zählen, rückgängig machen, Spieler ändern
+- **Abend-Regie**: „Abend starten“ schlägt alle 15 Minuten ein passendes Spiel vor, dazu Wasserpausen
+- **Siegerehrung**: am Ende bekommt jede Person einen eigenen Titel
+- **Joker**: jede Person darf 2-mal am Abend eine Karte gratis tauschen
 - **Eigene Inhalte**: eigene Fragen, Aufgaben, Regeln und Glücksrad-Felder
 - Chiptune-Sounds, Vibration, Konfetti, Bildschirm bleibt beim Spielen an
 
@@ -48,6 +52,7 @@ Der anon-Key darf öffentlich sein, er ist für den Browser gedacht.
 npm install
 npm run dev      # Entwicklungsserver
 npm run build    # Typecheck + Produktions-Build nach dist/
+npm test         # Prüft Schluckzähler, Texte, Reihenfolge und Abend-Regie
 ```
 
 Struktur:

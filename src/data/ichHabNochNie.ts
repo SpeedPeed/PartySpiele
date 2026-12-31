@@ -1,3 +1,4 @@
+import { jugendfrei } from './stufen';
 import type { Prompt } from './types';
 import ICH_HAB_NOCH_NIE_a_1 from './more/ICH_HAB_NOCH_NIE.a-1';
 import ICH_HAB_NOCH_NIE_a_2 from './more/ICH_HAB_NOCH_NIE.a-2';
@@ -15,7 +16,7 @@ import ICH_HAB_NOCH_NIE_b_5 from './more/ICH_HAB_NOCH_NIE.b-5';
 import ICH_HAB_NOCH_NIE_b_6 from './more/ICH_HAB_NOCH_NIE.b-6';
 
 /** "Ich hab noch nie ..." – nur der Satzteil danach, klein beginnend, ohne Punkt. */
-export const ICH_HAB_NOCH_NIE: Prompt[] = [
+export const ICH_HAB_NOCH_NIE: Prompt[] = jugendfrei([
   // ---------- Stufe 1: Harmlos ----------
   { t: 'beim Heurigen den Heimweg vergessen', l: 1 },
   { t: 'in der Bim eingeschlafen und an der Endstation aufgewacht', l: 1 },
@@ -444,4 +445,4 @@ export const ICH_HAB_NOCH_NIE: Prompt[] = [
   ...ICH_HAB_NOCH_NIE_b_4,
   ...ICH_HAB_NOCH_NIE_b_5,
   ...ICH_HAB_NOCH_NIE_b_6,
-];
+]);

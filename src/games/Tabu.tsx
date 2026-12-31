@@ -2,30 +2,35 @@ import { useEffect, useState } from 'react';
 import { Button, Confetti, PlayerChip, Seg, TimerBar } from '../components/ui';
 import { TABU } from '../data/tabu';
 import type { TabuCard } from '../data/types';
-import { useCountdown } from '../lib/hooks';
-import { getDeck, shuffle } from '../lib/random';
+import { useCountdown, useStored } from '../lib/hooks';
+import { getDeck } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
 import { useStore } from '../lib/store';
+import { TeamWahl, useTapLock, Weiterspielen } from './rundeKit';
 import './arcadeGames.css';
 
 type Phase = 'setup' | 'handover' | 'play' | 'roundEnd' | 'winner';
 type Mark = 'ok' | 'tabu' | 'skip';
 
 const TEAM_COLORS = ['#ff2e88', '#19e3ff'];
+const KEY = 'gaudi-tabu-';
 const DEFAULT_NAMES = ['Team Krapfen', 'Team Schnitzel'];
 
 export default function Tabu() {
   const { players, addStat } = useStore();
-  const [phase, setPhase] = useState<Phase>('setup');
-  const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
-  const [assign, setAssign] = useState<Record<string, 0 | 1>>({});
-  const [secs, setSecs] = useState(60);
-  const [target, setTarget] = useState(20);
-  const [score, setScore] = useState<[number, number]>([0, 0]);
-  const [team, setTeam] = useState<0 | 1>(0);
-  const [turns, setTurns] = useState<[number, number]>([0, 0]);
-  const [card, setCard] = useState<TabuCard | undefined>();
-  const [log, setLog] = useState<{ w: string; m: Mark }[]>([]);
+  const [phase, setPhase] = useStored<Phase>(KEY + 'phase', 'setup');
+  const [names, setNames] = useStored<string[]>(KEY + 'names', DEFAULT_NAMES);
+  const [assign, setAssign] = useStored<Record<string, number>>(KEY + 'assign', {});
+  const [secs, setSecs] = useStored(KEY + 'secs', 60);
+  const [target, setTarget] = useStored(KEY + 'target', 20);
+  const [score, setScore] = useStored<[number, number]>(KEY + 'score', [0, 0]);
+  const [team, setTeam] = useStored<0 | 1>(KEY + 'team', 0);
+  const [turns, setTurns] = useStored<[number, number]>(KEY + 'turns', [0, 0]);
+  const [card, setCard] = useStored<TabuCard | undefined>(KEY + 'card', undefined);
+  const [log, setLog] = useStored<{ w: string; m: Mark }[]>(KEY + 'log', []);
+  const [left, setLeft] = useStored(KEY + 'left', 0);
+  const [ask, setAsk] = useState(phase !== 'setup' && phase !== 'winner');
+  const free = useTapLock(400);
   const [shaking, setShaking] = useState(false);
   const [confetti, setConfetti] = useState(0);
   const [cardN, setCardN] = useState(0);
@@ -36,6 +41,11 @@ export default function Tabu() {
     setPhase('roundEnd');
   };
   const timer = useCountdown(secs, endRound, { tick: true });
+
+  // Restzeit merken, damit nach dem Neuladen niemand Zeit gewinnt oder verliert.
+  useEffect(() => {
+    if (timer.running) setLeft(timer.left);
+  }, [timer.running, timer.left, setLeft]);
 
   // leises Ticken jede Sekunde
   useEffect(() => {
@@ -51,25 +61,6 @@ export default function Tabu() {
   const draw = () => {
     setCard(getDeck('tabu', TABU).draw());
     setCardN((n) => n + 1);
-  };
-
-  const cycleAssign = (id: string) => {
-    setAssign((a) => {
-      const cur = a[id];
-      const next = { ...a };
-      if (cur === undefined) next[id] = 0;
-      else if (cur === 0) next[id] = 1;
-      else delete next[id];
-      return next;
-    });
-  };
-
-  const randomTeams = () => {
-    const sh = shuffle(players);
-    const a: Record<string, 0 | 1> = {};
-    sh.forEach((p, i) => (a[p.id] = (i % 2) as 0 | 1));
-    setAssign(a);
-    sfx.select();
   };
 
   const startGame = () => {
@@ -89,7 +80,7 @@ export default function Tabu() {
   };
 
   const act = (m: Mark) => {
-    if (!card || phase !== 'play') return;
+    if (!card || phase !== 'play' || !free()) return;
     setLog((l) => [...l, { w: card.w, m }]);
     if (m === 'ok') {
       setScore((s) => (team === 0 ? [s[0] + 1, s[1]] : [s[0], s[1] + 1]));
@@ -145,7 +136,22 @@ export default function Tabu() {
     </div>
   );
 
-  if (phase === 'setup') {
+  if (ask)
+    return (
+      <Weiterspielen
+        stand={`Tabu: ${names[0]} ${score[0]} : ${score[1]} ${names[1]}`}
+        onWeiter={() => {
+          setAsk(false);
+          if (phase === 'play') timer.start(left);
+        }}
+        onNeu={() => {
+          setPhase('setup');
+          setAsk(false);
+        }}
+      />
+    );
+
+  if (phase === 'setup' || (phase === 'winner' && !confetti)) {
     return (
       <div className="screen">
         <div className="center">
@@ -164,28 +170,7 @@ export default function Tabu() {
             />
           </div>
         ))}
-        {players.length > 0 && (
-          <>
-            <h3>Spieler zuordnen (optional, antippen)</h3>
-            <div className="row wrap">
-              {players.map((p) => {
-                const a = assign[p.id];
-                return (
-                  <PlayerChip
-                    key={p.id}
-                    player={{ ...p, color: a === undefined ? p.color : TEAM_COLORS[a] }}
-                    selected={a !== undefined}
-                    onClick={() => cycleAssign(p.id)}
-                    extra={<span className="pixel" style={{ fontSize: 8 }}>{a === undefined ? '–' : a === 0 ? 'A' : 'B'}</span>}
-                  />
-                );
-              })}
-            </div>
-            <Button small color="purple" onClick={randomTeams}>
-              🎲 Zufällig aufteilen
-            </Button>
-          </>
-        )}
+        <TeamWahl assign={assign} onChange={setAssign} colors={TEAM_COLORS} />
         <h2>Rundenzeit</h2>
         <Seg
           options={[
@@ -238,37 +223,41 @@ export default function Tabu() {
   if (phase === 'play' && card) {
     return (
       <div className={'screen' + (shaking ? ' shake' : '')}>
-        <div className="row between">
-          <span className="pixel" style={{ fontSize: 10, color: TEAM_COLORS[team] }}>
-            {names[team]}
-          </span>
-          <span className="pixel" style={{ fontSize: 16, color: timer.left <= 10 ? 'var(--red)' : 'var(--yellow)' }}>
-            {timer.left}s
-          </span>
+        <div className="ga-split">
+          <div className="ga-tabu" key={cardN}>
+            <div className="w">{card.w}</div>
+            <ul>
+              {card.f.map((f) => (
+                <li key={f}>🚫 {f}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="col">
+            <div className="row between">
+              <span className="pixel" style={{ fontSize: 10, color: TEAM_COLORS[team] }}>
+                {names[team]}
+              </span>
+              <span className="pixel" style={{ fontSize: 16, color: timer.left <= 10 ? 'var(--red)' : 'var(--yellow)' }}>
+                {timer.left}s
+              </span>
+            </div>
+            <TimerBar left={timer.left} total={secs} />
+            <div className="grid3">
+              <Button color="green" onClick={() => act('ok')} silent>
+                ✔ Richtig
+              </Button>
+              <Button color="red" onClick={() => act('tabu')} silent>
+                ✘ Tabu
+              </Button>
+              <Button color="ghost" onClick={() => act('skip')} silent>
+                ⏭ Skip
+              </Button>
+            </div>
+            <p className="center muted small">
+              Diese Runde: +{log.filter((l) => l.m === 'ok').length} / −{log.filter((l) => l.m === 'tabu').length} · Gesamt {score[team]}
+            </p>
+          </div>
         </div>
-        <TimerBar left={timer.left} total={secs} />
-        <div className="ga-tabu" key={cardN}>
-          <div className="w">{card.w}</div>
-          <ul>
-            {card.f.map((f) => (
-              <li key={f}>🚫 {f}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="grid3">
-          <Button color="green" onClick={() => act('ok')} silent>
-            ✔ Richtig
-          </Button>
-          <Button color="red" onClick={() => act('tabu')} silent>
-            ✘ Tabu
-          </Button>
-          <Button color="ghost" onClick={() => act('skip')} silent>
-            ⏭ Skip
-          </Button>
-        </div>
-        <p className="center muted small">
-          Diese Runde: +{log.filter((l) => l.m === 'ok').length} / −{log.filter((l) => l.m === 'tabu').length} · Gesamt {score[team]}
-        </p>
       </div>
     );
   }

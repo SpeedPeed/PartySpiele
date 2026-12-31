@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Button, Confetti, Seg } from '../components/ui';
+import { Button, Confetti, PassPhone, PlayerChip, Seg } from '../components/ui';
 import { WER_BIN_ICH } from '../data/werBinIch';
-import { useCountdown } from '../lib/hooks';
+import { useCountdown, useTurn } from '../lib/hooks';
+import { held, useBusy } from '../lib/pause';
 import { getDeck } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
+import { useStore } from '../lib/store';
+import { useSipsFor } from './gameKit';
+import { namen, Notiert, useBuchen, type Buchung } from './rundeKit';
 import './arcadeGames.css';
 
-type Phase = 'setup' | 'countdown' | 'play' | 'result';
+type Phase = 'setup' | 'pass' | 'countdown' | 'play' | 'result';
 interface Res {
   w: string;
   ok: boolean | null;
@@ -81,6 +85,16 @@ export default function WerBinIch() {
   const [results, setResults] = useState<Res[]>([]);
   const [tilt, setTilt] = useState<'unknown' | 'on' | 'off'>('unknown');
   const [confetti, setConfetti] = useState(0);
+  const [aborted, setAborted] = useState(false);
+  // Rangliste: Punkte pro Person in dieser Runde. Waren alle dran, nimmt der letzte Platz 2.
+  const { players } = useStore();
+  const sipsFor = useSipsFor();
+  const buchen = useBuchen();
+  const turn = useTurn();
+  const [scores, setScores] = useState<Record<string, number>>({});
+  const [last, setLast] = useState<Buchung>([]);
+  const [saved, setSaved] = useState(false);
+  useBusy(phase === 'countdown');
   const { w, h } = useViewport();
   const landscapeW = Math.max(w, h);
 
@@ -89,6 +103,9 @@ export default function WerBinIch() {
 
   const live = useRef({ phase, word, flash, tilt });
   live.current = { phase, word, flash, tilt };
+
+  const current = turn.current;
+  const allDone = players.length > 1 && players.every((p) => p.id in scores);
 
   const nextWord = useCallback(() => {
     const d = getDeck('werbinich-' + catId, pool);
@@ -154,7 +171,7 @@ export default function WerBinIch() {
     if (phase !== 'play') return;
     let armed = false;
     const on = (e: DeviceOrientationEvent) => {
-      if (e.beta == null || e.gamma == null) return;
+      if (held() || e.beta == null || e.gamma == null) return;
       if (live.current.tilt !== 'on') setTilt('on');
       const b = (e.beta * Math.PI) / 180;
       const g = (e.gamma * Math.PI) / 180;
@@ -178,6 +195,18 @@ export default function WerBinIch() {
   }, [phase, mark]);
 
   useEffect(() => () => exitFullscreen(), []);
+
+  // Punkte erst eintragen, wenn das letzte Wort mitgezählt ist.
+  useEffect(() => {
+    if (phase !== 'result' || aborted || saved || !current) return;
+    setSaved(true);
+    const all = { ...scores, [current.id]: results.filter((r) => r.ok).length };
+    setScores(all);
+    if (players.length < 2 || !players.every((p) => p.id in all)) return;
+    const min = Math.min(...players.map((p) => all[p.id]));
+    const worst = players.filter((p) => all[p.id] === min);
+    setLast(worst.length < players.length ? buchen(worst.map((p) => ({ p, n: 2 }))) : []);
+  }, [phase, aborted, saved, current, scores, results, players, buchen]);
 
   // Jubel bei guter Runde
   const goodRound = phase === 'result' && results.filter((r) => r.ok).length >= 5;
@@ -204,15 +233,35 @@ export default function WerBinIch() {
     void enterFullscreen();
     setCount(3);
     setFlash('');
+    setAborted(false);
+    setSaved(false);
     setPhase('countdown');
+  };
+
+  const weiter = (same: boolean, to: Phase = 'pass') => {
+    if (allDone) {
+      setScores({});
+      setLast([]);
+    }
+    if (!same) turn.next();
+    setPhase(to);
   };
 
   const abort = () => {
     timer.stop();
+    setAborted(true);
     finish();
   };
 
   // ---------- Render ----------
+  if (phase === 'pass')
+    return (
+      <PassPhone
+        to={current ? `${current.avatar} ${current.name}` : 'die nächste Person'}
+        hint="Handy quer an die Stirn, Bildschirm nach außen. Die anderen erklären."
+        onReady={() => void start()}
+      />
+    );
   if (phase === 'countdown') {
     return (
       <Landscape>
@@ -269,12 +318,12 @@ export default function WerBinIch() {
       <div className="screen">
         <Confetti fire={confetti} />
         <div className="center ga-pop">
-          <div className="ga-kicker">Zeit aus! Ergebnis</div>
+          <div className="ga-kicker">{aborted ? 'Abgebrochen' : 'Zeit aus!'} {current ? `· ${current.avatar} ${current.name}` : ''}</div>
           <div className="big-num">{correct}</div>
           <div className="pixel" style={{ fontSize: 11, color: 'var(--muted)' }}>
             {correct === 1 ? 'PUNKT' : 'PUNKTE'} · {passed} PASS
           </div>
-          <p>{correct >= 10 ? 'Wahnsinn, a Hirn wie a Lexikon!' : correct >= 5 ? 'Leiwand gemacht!' : 'Naja… nächstes Mal mehr Konzentration, gell?'}</p>
+          <p>{aborted ? 'Zählt nicht für die Rangliste.' : correct >= 10 ? 'Wahnsinn, a Hirn wie a Lexikon!' : correct >= 5 ? 'Leiwand gemacht!' : 'Naja… nächstes Mal mehr Konzentration, gell?'}</p>
         </div>
         <div className="list">
           {results.map((r, i) => (
@@ -285,16 +334,43 @@ export default function WerBinIch() {
           ))}
           {!results.length && <p className="muted center">Kein einziger Begriff? Oida.</p>}
         </div>
-        <Button
-          color="green"
-          big
-          block
-          onClick={() => void start()}
-        >
-          🔁 Nächste Person
-        </Button>
-        <Button color="ghost" block onClick={() => setPhase('setup')}>
+        {players.length > 1 && Object.keys(scores).length > 0 && (
+          <>
+            <h2>{allDone ? 'Endstand der Runde' : 'Rangliste'}</h2>
+            <div className="list">
+              {players
+                .filter((p) => p.id in scores)
+                .sort((a, b) => scores[b.id] - scores[a.id])
+                .map((p, i) => (
+                  <div className="score-row" key={p.id}>
+                    <span className="rank">{i + 1}.</span>
+                    <span className="grow ellipsis">
+                      {p.avatar} {p.name}
+                    </span>
+                    <span className="val">{scores[p.id]}</span>
+                  </div>
+                ))}
+            </div>
+          </>
+        )}
+        {last.length > 0 && (
+          <>
+            <div className="notice">
+              Letzter Platz: {namen(last.map((x) => x.p))} {last.length > 1 ? 'nehmen je' : 'nimmt'} {sipsFor(2, last[0].p)}.
+            </div>
+            <Notiert list={last} />
+          </>
+        )}
+        <Button color="ghost" block onClick={() => weiter(aborted, 'setup')}>
           Kategorie ändern
+        </Button>
+        {aborted && (
+          <Button color="ghost" block onClick={() => weiter(false)}>
+            Überspringen: nächste Person
+          </Button>
+        )}
+        <Button color="green" big block onClick={() => weiter(aborted)}>
+          {aborted ? 'Noch einmal versuchen' : allDone ? 'Neue Runde' : 'Nächste Person'}
         </Button>
       </div>
     );
@@ -307,6 +383,12 @@ export default function WerBinIch() {
         <div className="avatar-big">🤔</div>
         <div className="ga-title">WER BIN ICH?</div>
       </div>
+      {current && (
+        <div className="row center">
+          <span className="muted small">Beginnt:</span>
+          <PlayerChip player={current} selected />
+        </div>
+      )}
       <h2>Kategorie</h2>
       <div className="ga-cat-grid">
         <button
@@ -354,7 +436,7 @@ export default function WerBinIch() {
         <br />
         👆 Oder tippen: rechte Hälfte richtig, linke Hälfte Pass.
       </div>
-      <Button color="green" big block onClick={() => void start()}>
+      <Button color="green" big block onClick={() => setPhase('pass')}>
         ▶ Start
       </Button>
     </div>

@@ -1,15 +1,16 @@
 import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AbendPanel } from '../components/AbendBar';
 import { Button } from '../components/ui';
 import { CATEGORIES, GAMES, type Category } from '../games/registry';
 import { ONLINE_META } from '../online/meta';
+import { drawN } from '../lib/random';
 import { useStore } from '../lib/store';
 import { sfx } from '../lib/sound';
 
 const TICKER = [
   'Trinkt verantwortungsvoll – oder zumindest lustig',
   'Wasser ist auch ein Getränk',
-  'Wer zuerst kotzt, verliert',
   'Keine Gaudi ohne Jause',
   'Prost, Servus & Habedere',
   'Der Taxischein ist der beste Freund des Menschen',
@@ -18,7 +19,8 @@ const TICKER = [
 
 export default function Home() {
   const nav = useNavigate();
-  const { players, settings } = useStore();
+  const { players, settings, log, resetStats } = useStore();
+  const lastBooking = log[log.length - 1]?.t;
   const [cat, setCat] = useState<Category | 'online' | 'alle'>(() => (sessionStorage.getItem('gaudi-cat') as Category) || 'alle');
 
   const choose = (c: typeof cat) => {
@@ -61,18 +63,41 @@ export default function Home() {
         </div>
         {players.length === 0 && <div className="notice">Tipp: Trag zuerst eure Namen ein – dann setzt die App sie in Aufgaben ein!</div>}
 
+        {lastBooking && Date.now() - lastBooking > 12 * 3600_000 && (
+          <div className="notice row between">
+            <span>Es stehen noch Punkte vom letzten Mal.</span>
+            <Button small color="yellow" onClick={resetStats}>
+              Neuer Abend
+            </Button>
+          </div>
+        )}
+
+        <AbendPanel />
+
         <Button
           block
-          color="pink"
+          color="purple"
           onClick={() => {
-            // Nur Spiele, für die genug Leute eingetragen sind; Tools, Countdown und Alarm zählen nicht als Spiel.
-            const ok = GAMES.filter((g) => g.category !== 'tools' && !['silvester', 'chaos-alarm'].includes(g.id) && players.length >= g.minPlayers);
+            // Nur Spiele, für die genug Leute eingetragen sind und die sofort losgehen.
+            const ok = GAMES.filter((g) => g.category !== 'tools' && !['silvester', 'chaos-alarm', 'turnier', 'regel-generator'].includes(g.id) && players.length >= g.minPlayers);
             sfx.powerup();
-            nav('/spiel/' + ok[Math.floor(Math.random() * ok.length)].id);
+            nav('/spiel/' + drawN('ueberrasch', ok.map((g) => g.id), 1)[0]);
           }}
         >
           🎰 Überrasch mich!
         </Button>
+
+        <div className="grid3">
+          <Button small color="purple" onClick={() => nav('/statistik')}>
+            🏆 Stats
+          </Button>
+          <Button small color="cyan" onClick={() => nav('/eigene')}>
+            ✏️ Eigene
+          </Button>
+          <Button small color="ghost" onClick={() => nav('/einstellungen')}>
+            ⚙️ Setup
+          </Button>
+        </div>
 
         <div className="cat-tabs">
           {CATEGORIES.map((c) => (
@@ -110,17 +135,6 @@ export default function Home() {
           </section>
         ))}
 
-        <div className="grid3" style={{ marginTop: 10 }}>
-          <Button small color="purple" onClick={() => nav('/statistik')}>
-            🏆 Stats
-          </Button>
-          <Button small color="cyan" onClick={() => nav('/eigene')}>
-            ✏️ Eigene
-          </Button>
-          <Button small color="ghost" onClick={() => nav('/einstellungen')}>
-            ⚙️ Setup
-          </Button>
-        </div>
         <p className="muted small center">
           Modus: {settings.drinkMode ? '🍺 Trinkspiel' : '⭐ Alkoholfrei (Strafpunkte)'} · Bitte trinkt verantwortungsvoll. Ab 18.
         </p>

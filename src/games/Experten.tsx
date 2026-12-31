@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { EXPERTEN_THEMEN } from '../data/neueSpiele';
-import { useCountdown, useDeck } from '../lib/hooks';
+import { useCountdown, useDeck, useTurn } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
 import { Button, Confetti, PlayerChip, PromptCard, TimerBar } from '../components/ui';
+import { WhoDrinks } from '../components/RoundSheet';
 import './mixSpiele.css';
 
 type Phase = 'topic' | 'talk' | 'questions' | 'rating' | 'done';
@@ -13,13 +14,13 @@ const TALK = 45;
 /** Eine Person hält einen Fachvortrag über ein absurdes Thema, die Runde bewertet. */
 export default function Experten() {
   const draw = useDeck('experten', EXPERTEN_THEMEN);
-  const { players, settings, addStat } = useStore();
-  const [idx, setIdx] = useState(0);
+  const { settings, addStat } = useStore();
+  const turn = useTurn();
   const [topic, setTopic] = useState(() => draw() ?? '');
   const [phase, setPhase] = useState<Phase>('topic');
   const [stars, setStars] = useState(0);
   const [party, setParty] = useState(0);
-  const expert = players[idx % players.length];
+  const expert = turn.current!;
 
   const timer = useCountdown(TALK, () => {
     sfx.buzzer();
@@ -40,7 +41,7 @@ export default function Experten() {
   };
 
   const next = () => {
-    setIdx((i) => i + 1);
+    turn.next();
     setTopic(draw() ?? '');
     setPhase('topic');
     sfx.whoosh();
@@ -129,6 +130,7 @@ export default function Experten() {
                 ? `Durchgefallen! ${expert.name} nimmt ${sips(3 - stars, settings.drinkMode && !expert.noAlcohol)}.`
                 : `Solider Vortrag. ${expert.name} kommt ungeschoren davon.`}
           </div>
+          {stars >= 5 && <WhoDrinks />}
           <Button big block color="green" onClick={next}>
             Nächste Koryphäe ▶
           </Button>

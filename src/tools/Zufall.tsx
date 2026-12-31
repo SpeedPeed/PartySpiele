@@ -83,8 +83,9 @@ export default function Zufall() {
   const [orderKey, setOrderKey] = useState(0);
 
   // Zahl
-  const [min, setMin] = useState(1);
-  const [max, setMax] = useState(100);
+  // Als Text, damit sich das Feld leeren lässt.
+  const [min, setMin] = useState('1');
+  const [max, setMax] = useState('100');
   const numSlot = useSlot<number>();
 
   const NeedN = (
@@ -147,8 +148,8 @@ export default function Zufall() {
 
   const rollNumber = () => {
     if (numSlot.spinning) return;
-    const lo = Math.min(min, max);
-    const hi = Math.max(min, max);
+    const lo = Math.min(Number(min), Number(max));
+    const hi = Math.max(Number(min), Number(max));
     const final = between(lo, hi);
     numSlot.spin(
       () => between(lo, hi),
@@ -277,11 +278,11 @@ export default function Zufall() {
           <div className="grid2">
             <label>
               <div className="muted small">Von</div>
-              <input className="input" type="number" inputMode="numeric" value={min} onChange={(e) => setMin(Number(e.target.value) || 0)} />
+              <input className="input" type="number" inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} />
             </label>
             <label>
               <div className="muted small">Bis</div>
-              <input className="input" type="number" inputMode="numeric" value={max} onChange={(e) => setMax(Number(e.target.value) || 0)} />
+              <input className="input" type="number" inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} />
             </label>
           </div>
           <div className="row wrap center">
@@ -294,10 +295,10 @@ export default function Zufall() {
               <Button
                 key={b}
                 small
-                color={min === a && max === b ? 'yellow' : 'ghost'}
+                color={min === String(a) && max === String(b) ? 'yellow' : 'ghost'}
                 onClick={() => {
-                  setMin(a);
-                  setMax(b);
+                  setMin(String(a));
+                  setMax(String(b));
                 }}
               >
                 {a}–{b}
@@ -307,7 +308,7 @@ export default function Zufall() {
           <div key={numSlot.doneKey} className={'gt-slot' + (numSlot.spinning ? ' spin' : numSlot.doneKey ? ' done' : '')}>
             <div className="s-num">{numSlot.shown ?? '?'}</div>
           </div>
-          <Button color="yellow" big block onClick={rollNumber} disabled={numSlot.spinning}>
+          <Button color="yellow" big block onClick={rollNumber} disabled={numSlot.spinning || !min.trim() || !max.trim()}>
             🎰 Zahl ziehen
           </Button>
         </>

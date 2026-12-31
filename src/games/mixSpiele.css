@@ -18,7 +18,7 @@
 .gx-hint { font-family: var(--pixel); font-size: 9px; color: var(--muted); text-align: center; letter-spacing: 1px; }
 
 /* ---------- Gaudi-Mix: aktive Regeln ---------- */
-.gx-rules { margin: 4px 80px 18px 4px; background: var(--panel); box-shadow: 0 0 0 4px var(--shadow), 0 -6px 18px rgba(0,0,0,.5); }
+.gx-rules { margin: 4px 4px 18px; background: var(--panel); box-shadow: 0 0 0 4px var(--shadow), 0 -6px 18px rgba(0,0,0,.5); }
 .gx-rules-head {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 14px 12px; background: none; border: none; cursor: pointer; color: var(--yellow);
@@ -27,7 +27,7 @@
 .gx-rules-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px;  }
 .gx-rule { padding: 8px 10px; background: var(--panel2); box-shadow: inset 4px 0 0 var(--rc, var(--yellow)); font-size: 20px; }
 .gx-bonus-card { background: repeating-linear-gradient(135deg, #2a1666 0 14px, #34197c 14px 28px) !important; }
-.gx-end-card { background: linear-gradient(160deg, #0d3a3a, var(--panel)) !important; }
+.gx-ended { padding: 6px 10px; background: #0d3a3a; font-size: 20px; box-shadow: 0 0 0 3px var(--shadow); }
 
 /* ---------- Wahrheit / Pflicht ---------- */
 .gx-tod { display: flex; flex-direction: column; gap: 12px; }

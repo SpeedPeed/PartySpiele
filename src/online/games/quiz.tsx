@@ -5,6 +5,7 @@ import type { QuizQuestion } from '../../data/types';
 import { drawN } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { Countdown, HostButton, MemberChip, Scoreboard, WaitingFor } from '../kit';
+import { each, finalBilanz, roundWinners } from '../core';
 import type { OnlineGameDef, OnlineViewProps } from '../types';
 import { FinalScreen, OptionRow, RoundHeader, SetupScreen, addScores, allDone, useOnChange, useTickingSeconds } from './shared';
 
@@ -125,7 +126,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
           ✔ Richtig! <b>+{myGain}</b> Punkte – leiwand!
         </div>
       ) : (
-        <div className="notice center shake">✘ {mine ? 'Falsch' : 'Keine Antwort'}! Oida … {fill('{s:1}')}!</div>
+        <div className="notice center shake">✘ {mine ? 'Falsch' : 'Keine Antwort'}! Oida … {fill('{s:1}', me)}!</div>
       )}
       <div className="col" style={{ gap: 8 }}>
         {q.a.map((txt, i) => {
@@ -212,9 +213,18 @@ export const quiz: OnlineGameDef<S, A> = {
   rules: [
     'Alle bekommen dieselbe Frage mit 4 Antworten aufs Handy – 15 Sekunden Zeit.',
     'Richtig = 1000 Punkte, je langsamer desto weniger (mindestens 500).',
-    'Falsch oder keine Antwort: 1 Schluck.',
-    'Am Ende: der Quiz-König wird gefeiert, der Letzte trinkt 3.',
+    'Falsch oder keine Antwort: {s:1}. Wer in der Runde die meisten Punkte holt, verteilt {s:1}.',
+    'Am Ende: der Quiz-König wird gefeiert, für den letzten Platz gibt’s {s:3}.',
   ],
+  auto: { phase: 'reveal', secs: 15 },
+  open: ['reveal', 'final'],
+  pending: (s, players) => (s.phase === 'question' ? players.filter((p) => !s.answers[p.id]).map((p) => p.id) : []),
+  bilanz: (s, players) =>
+    s.phase === 'final'
+      ? finalBilanz(s.scores, players)
+      : s.phase === 'reveal'
+        ? { strafen: each(players.filter((p) => !p.offline && !s.gained[p.id]).map((p) => p.id), 1), geben: roundWinners(s.gained) }
+        : null,
   init: () => ({ phase: 'setup', count: 10, cat: ALL, qs: [], idx: 0, startedAt: 0, deadline: 0, answers: {}, gained: {}, scores: {} }),
   reduce(s, a, ctx) {
     switch (a.type) {
@@ -235,7 +245,7 @@ export const quiz: OnlineGameDef<S, A> = {
         return allDone(ctx.players, Object.keys(answers)) ? reveal(next) : next;
       }
       case 'tick':
-        if (s.phase === 'question' && (ctx.now >= s.deadline || allDone(ctx.players, Object.keys(s.answers)))) return reveal(s);
+        if (s.phase === 'question' && (ctx.force || ctx.now >= s.deadline || allDone(ctx.players, Object.keys(s.answers)))) return reveal(s);
         return s;
       case 'next':
         if (s.phase !== 'reveal') return s;

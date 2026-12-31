@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import type { Level } from '../data/types';
-import { LEVELS, NAME_END, NAME_START, sips } from '../lib/format';
+import { LEVELS, NAME_END, NAME_START } from '../lib/format';
 import { useStore, type Player } from '../lib/store';
+import { useBusy, useHold } from '../lib/pause';
 import { buzz, sfx } from '../lib/sound';
 
 type Color = 'pink' | 'cyan' | 'yellow' | 'green' | 'orange' | 'red' | 'purple' | 'ghost';
@@ -62,7 +64,8 @@ export function TopBar({ title, right, onBack }: { title: string; right?: ReactN
         onClick={() => {
           sfx.click();
           if (onBack) onBack();
-          else nav(-1);
+          else if ((window.history.state?.idx ?? 0) > 0) nav(-1);
+          else nav('/', { replace: true }); // direkt per Link geöffnet
         }}
       >
         ◀
@@ -74,8 +77,10 @@ export function TopBar({ title, right, onBack }: { title: string; right?: ReactN
 }
 
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: ReactNode }) {
+  useHold(open);
   if (!open) return null;
-  return (
+  // Portal: In der Kopfzeile (backdrop-filter) wäre position: fixed sonst auf die Leiste begrenzt.
+  return createPortal(
     <div className="modal-back" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="row between">
@@ -86,7 +91,8 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -187,6 +193,10 @@ export function PromptCard({
   cardKey?: string | number;
 }) {
   const long = text.length > 110;
+  const { players, settings } = useStore();
+  const sober = settings.drinkMode && /Schluck|auf Ex/.test(text) ? players.filter((p) => p.noAlcohol) : [];
+  // Neue Karte: von oben zeigen, auch wenn vorher zum Knopf gescrollt wurde.
+  useEffect(() => void window.scrollTo(0, 0), [cardKey, text]);
   return (
     <div className="card" key={cardKey} style={{ '--cc': color ?? (level ? LEVELS[level].color : 'var(--pink)') } as CSSProperties}>
       {kicker && <div className="card-kicker">{kicker}</div>}
@@ -194,6 +204,7 @@ export function PromptCard({
       <div className={'card-text' + (long ? ' long' : '')}>
         <Rich text={text} />
       </div>
+      {sober.length > 0 && <div className="muted small">🚫🍺 {sober.map((p) => p.name).join(', ')}: Strafpunkte statt Schlucke</div>}
       {level && <LevelBadge l={level} />}
       {children}
     </div>
@@ -268,55 +279,6 @@ export function NeedPlayers({ min, children }: { min: number; children: ReactNod
         Spieler eintragen
       </Button>
     </div>
-  );
-}
-
-/** Floating button + sheet to log sips / penalty points per player. */
-export function SipLogger() {
-  const { players, addStat, stats, settings } = useStore();
-  const [open, setOpen] = useState(false);
-  if (!players.length) return null;
-  return (
-    <>
-      <button
-        className="fab"
-        aria-label="Schlucke zählen"
-        onClick={() => {
-          sfx.click();
-          setOpen(true);
-        }}
-      >
-        {settings.drinkMode ? '🍺' : '⭐'}
-      </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={settings.drinkMode ? 'Schluck-Zähler' : 'Strafpunkte'}>
-        <p className="muted small">Tippe, wer gerade was kassiert hat – fließt in die Abend-Statistik.</p>
-        <div className="list">
-          {players.map((p) => (
-            <div className="list-item" key={p.id}>
-              <span style={{ fontSize: 26 }}>{p.avatar}</span>
-              <div className="grow">
-                <div>{p.name}</div>
-                <div className="muted small">{sips(stats[p.id]?.sips ?? 0, settings.drinkMode && !p.noAlcohol)}</div>
-              </div>
-              {[1, 2, 5].map((n) => (
-                <button
-                  key={n}
-                  className="btn small yellow"
-                  style={{ margin: '2px 4px 6px', minWidth: 44 }}
-                  onClick={() => {
-                    sfx.coin();
-                    buzz(20);
-                    addStat(p.id, 'sips', n);
-                  }}
-                >
-                  +{n}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      </Modal>
-    </>
   );
 }
 
@@ -399,6 +361,7 @@ export function PlayingCard({ card, small, hidden }: { card?: PlayingCardData | 
 
 /** "Hand the phone to X" interstitial for secret info. */
 export function PassPhone({ to, onReady, hint }: { to: string; onReady: () => void; hint?: string }) {
+  useBusy(true);
   return (
     <div className="screen centered center">
       <div className="avatar-big">📱</div>
@@ -407,7 +370,7 @@ export function PassPhone({ to, onReady, hint }: { to: string; onReady: () => vo
         {to}
       </div>
       <p className="muted">{hint ?? 'Nur diese Person darf jetzt hinschauen!'}</p>
-      <Button color="green" big onClick={onReady}>
+      <Button color="green" big block onClick={onReady}>
         Bin bereit
       </Button>
     </div>

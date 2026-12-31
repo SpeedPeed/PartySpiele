@@ -4,6 +4,7 @@ import { ANTWORT_PROMPTS } from '../../data/quiplash';
 import { drawN, shuffle } from '../../lib/random';
 import { buzz, sfx } from '../../lib/sound';
 import { BigTitle, Countdown, HostButton, MemberChip, Scoreboard, TextAnswer, WaitingFor, filterLevels, present } from '../kit';
+import { each, finalBilanz, roundWinners } from '../core';
 import type { OnlineCtx, OnlineGameDef, OnlineViewProps } from '../types';
 import { FinalScreen, OptionRow, SetupScreen, addScores, allDone, fillNames, useOnChange, useTickingSeconds } from './shared';
 
@@ -11,7 +12,7 @@ const WRITE_SECONDS = 60;
 const VOTE_SECONDS = 30;
 const GAUDI_BONUS = 500;
 
-interface S {
+export interface S {
   phase: 'setup' | 'write' | 'vote' | 'reveal' | 'final';
   rounds: number;
   round: number;
@@ -70,18 +71,14 @@ function votingDone(s: S, ctx: OnlineCtx): boolean {
   return present(ctx.players, Object.keys(s.votes)).filter((id) => need.includes(id)).length >= need.length;
 }
 
-function reveal(s: S): S {
+export function reveal(s: S): S {
   const counts: Record<string, number> = {};
   for (const a of Object.values(s.votes)) counts[a] = (counts[a] ?? 0) + 1;
   const gained: Record<string, number> = {};
   for (const [a, n] of Object.entries(counts)) gained[a] = n * 100;
-  const totalVotes = Object.keys(s.votes).length;
-  let gaudi: string | null = null;
-  const top = Object.entries(counts).find(([, n]) => n === totalVotes);
-  if (top && totalVotes >= 2) {
-    gaudi = top[0];
-    gained[gaudi] = (gained[gaudi] ?? 0) + GAUDI_BONUS;
-  }
+  // Sich selbst kann man nicht wählen, die eigene Stimme zählt für den Bonus also nicht.
+  const gaudi = Object.keys(counts).find((a) => counts[a] >= 2 && counts[a] === Object.keys(s.votes).filter((v) => v !== a).length) ?? null;
+  if (gaudi) gained[gaudi] += GAUDI_BONUS;
   return { ...s, phase: 'reveal', gained, gaudi, scores: addScores(s.scores, gained) };
 }
 
@@ -107,7 +104,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
         players={players}
         intro={
           <>
-            Alle bekommen denselben Satz und schreiben die lustigste Antwort. Dann wird anonym abgestimmt. Jede Stimme = 100 Punkte, alle Stimmen = <b>GAUDI!</b>-Bonus. Keine Stimme: {fill('{s:1}')}!
+            Alle bekommen denselben Satz und schreiben die lustigste Antwort. Dann wird anonym abgestimmt. Jede Stimme = 100 Punkte, alle fremden Stimmen = <b>GAUDI!</b>-Bonus. Keine Stimme: {fill('{s:1}')}!
           </>
         }
         onStart={() => send({ type: 'start', rounds })}
@@ -118,7 +115,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
 
   if (s.phase === 'final') return <FinalScreen players={players} scores={s.scores} me={me} isHost={isHost} fill={fill} onAgain={() => send({ type: 'again' })} title="Gaudi-König" />;
 
-  const card = <PromptCard kicker={`Runde ${s.round}/${s.rounds}`} text={fill(s.prompt)} color="#ff8a1f" cardKey={s.round} />;
+  const card = <PromptCard kicker={`Runde ${s.round}/${s.rounds}`} text={s.prompt} color="#ff8a1f" cardKey={s.round} />;
 
   if (s.phase === 'write') {
     const mine = s.answers[me.id];
@@ -187,7 +184,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
 
   // reveal
   const ranked = s.order.slice().sort((a, b) => (s.gained[b] ?? 0) - (s.gained[a] ?? 0));
-  const zero = players.filter((p) => !s.gained[p.id]);
+  const zero = players.filter((p) => !p.offline && !s.gained[p.id]);
   const member = (id: string) => players.find((p) => p.id === id);
   return (
     <div className="col">
@@ -222,7 +219,7 @@ function View({ state: s, me, isHost, players, send, fill }: OnlineViewProps<S, 
       </div>
       {zero.length > 0 && (
         <div className="notice center">
-          Null Stimmen: {zero.map((z) => z.name).join(', ')} – {fill('{s:1}')}! {zero.some((z) => z.id === me.id) ? '(Ja, du auch.)' : ''}
+          Null Stimmen: {zero.map((z) => z.name).join(', ')} – {fill('{s:1}', zero)}! {zero.some((z) => z.id === me.id) ? '(Ja, du auch.)' : ''}
         </div>
       )}
       <Scoreboard players={players} scores={s.scores} />
@@ -244,9 +241,23 @@ export const antworten: OnlineGameDef<S, A> = {
   rules: [
     'Alle bekommen denselben Satz und schreiben in 60 Sekunden die lustigste Antwort.',
     'Dann werden alle Antworten anonym gezeigt – jeder stimmt für die beste (nicht die eigene).',
-    'Jede Stimme = 100 Punkte. Wer ALLE Stimmen bekommt, kriegt den GAUDI!-Bonus (+500).',
-    'Wer keine einzige Stimme bekommt: 1 Schluck.',
+    'Jede Stimme = 100 Punkte. Wer ALLE Stimmen der anderen bekommt, kriegt den GAUDI!-Bonus (+500).',
+    'Keine einzige Stimme: {s:1}. Wer in der Runde die meisten hat, verteilt {s:1}.',
+    'Am Ende gibt’s für den letzten Platz {s:3}.',
   ],
+  auto: { phase: 'reveal', secs: 20 },
+  open: ['reveal', 'final'],
+  pending(s, players) {
+    if (s.phase === 'write') return players.filter((p) => s.answers[p.id] === undefined).map((p) => p.id);
+    if (s.phase === 'vote') return players.filter((p) => !s.votes[p.id] && s.order.some((a) => a !== p.id)).map((p) => p.id);
+    return [];
+  },
+  bilanz: (s, players) =>
+    s.phase === 'final'
+      ? finalBilanz(s.scores, players)
+      : s.phase === 'reveal'
+        ? { strafen: each(players.filter((p) => !p.offline && !s.gained[p.id]).map((p) => p.id), 1), geben: roundWinners(s.gained) }
+        : null,
   init: () => ({ phase: 'setup', rounds: 5, round: 0, prompt: '', deadline: 0, answers: {}, order: [], votes: {}, gained: {}, gaudi: null, scores: {}, used: [] }),
   reduce(s, a, ctx) {
     switch (a.type) {
@@ -268,8 +279,8 @@ export const antworten: OnlineGameDef<S, A> = {
         return votingDone(next, ctx) ? reveal(next) : next;
       }
       case 'tick':
-        if (s.phase === 'write' && (ctx.now >= s.deadline || allDone(ctx.players, Object.keys(s.answers)))) return toVote(s, ctx);
-        if (s.phase === 'vote' && (ctx.now >= s.deadline || votingDone(s, ctx))) return reveal(s);
+        if (s.phase === 'write' && (ctx.force || ctx.now >= s.deadline || allDone(ctx.players, Object.keys(s.answers)))) return toVote(s, ctx);
+        if (s.phase === 'vote' && (ctx.force || ctx.now >= s.deadline || votingDone(s, ctx))) return reveal(s);
         return s;
       case 'next':
         if (s.phase !== 'reveal') return s;

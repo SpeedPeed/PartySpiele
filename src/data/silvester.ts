@@ -1,6 +1,6 @@
 import type { Prompt } from './types';
 
-/** Jahresrückblick: „Wer hat 2026 …“ – auf drei zeigen alle auf eine Person. */
+/** Jahresrückblick: „Wer hat dieses Jahr …“ – auf drei zeigen alle auf eine Person. */
 export const RUECKBLICK: Prompt[] = [
   { t: 'am öftesten „Ich bin gleich da“ geschrieben und lag noch im Bett', l: 1 },
   { t: 'am meisten Geld für völligen Blödsinn ausgegeben', l: 1 },
@@ -40,28 +40,28 @@ export const RUECKBLICK: Prompt[] = [
   { t: 'das unvernünftigste Abenteuer gehabt und würde es sofort wieder tun', l: 4 },
 ];
 
-/** Vorsätze fürs neue Jahr. {p} bekommt den Vorsatz, {p2} überwacht ihn. */
+/** Vorsätze fürs neue Jahr. {p} bekommt den Vorsatz, {p2} überwacht ihn, {jahr} ist das neue Jahr. */
 export const VORSAETZE: string[] = [
-  '{p} beantwortet 2027 jede Nachricht innerhalb von 5 Minuten. {p2} testet das ab morgen um 7 Uhr.',
-  '{p} lernt 2027 jodeln. Die erste Probestunde ist jetzt.',
-  '{p} grüßt 2027 jede Kuh mit Vornamen.',
-  '{p} macht 2027 mehr Sport. Zehn Kniebeugen, sofort. {p2} zählt mit.',
-  '{p} sagt 2027 nie wieder „passt schon“, wenn nichts passt.',
-  '{p} schickt {p2} 2027 an jedem Monatsersten ein Selfie ohne Erklärung.',
-  '{p} wird 2027 berühmt. Die Runde entscheidet jetzt, wofür.',
-  '{p} zahlt 2027 die erste Pizza. Alle hier sind Zeugen.',
-  '{p} benutzt 2027 Einkaufswagen nur noch mit Motorgeräusch.',
-  '{p} kommt 2027 einmal pünktlich. Ein einziges Mal. {p2} führt Protokoll.',
-  '{p} hört 2027 auf, Pflanzen umzubringen. Eine Schweigeminute für die Opfer von 2026.',
-  '{p} redet 2027 mehr über Gefühle. Bitte jetzt eines nennen, das nicht „Hunger“ ist.',
-  '{p} nimmt 2027 nur noch den Lift, wenn jemand Musik dazu summt.',
-  '{p} gründet 2027 eine Band mit {p2}. Bandname und erster Hit: jetzt.',
-  '{p} isst 2027 gesünder. Ab morgen. Heute gibt es dafür noch einmal Chips.',
-  '{p} verlässt 2027 Partys rechtzeitig. Niemand hier glaubt das.',
-  '{p} trägt 2027 Socken, die zusammenpassen. Sockenkontrolle, sofort!',
-  '{p} schreibt 2027 ein Buch über {p2}. Titel und erster Satz bitte.',
-  '{p} übernimmt 2027 Verantwortung. Als Erstes für diese Getränkerunde.',
-  '{p} hört 2027 auf {p2}. Die erste Anweisung gilt ab jetzt.',
+  '{p} beantwortet {jahr} jede Nachricht innerhalb von 5 Minuten. {p2} testet das ab morgen um 7 Uhr.',
+  '{p} lernt {jahr} jodeln. Die erste Probestunde ist jetzt.',
+  '{p} grüßt {jahr} jede Kuh mit Vornamen.',
+  '{p} macht {jahr} mehr Sport. Zehn Kniebeugen, sofort. {p2} zählt mit.',
+  '{p} sagt {jahr} nie wieder „passt schon“, wenn nichts passt.',
+  '{p} schickt {p2} {jahr} an jedem Monatsersten ein Selfie ohne Erklärung.',
+  '{p} wird {jahr} berühmt. Die Runde entscheidet jetzt, wofür.',
+  '{p} zahlt {jahr} die erste Pizza. Alle hier sind Zeugen.',
+  '{p} benutzt {jahr} Einkaufswagen nur noch mit Motorgeräusch.',
+  '{p} kommt {jahr} einmal pünktlich. Ein einziges Mal. {p2} führt Protokoll.',
+  '{p} hört {jahr} auf, Pflanzen umzubringen. Eine Schweigeminute für die bisherigen Opfer.',
+  '{p} redet {jahr} mehr über Gefühle. Bitte jetzt eines nennen, das nicht „Hunger“ ist.',
+  '{p} nimmt {jahr} nur noch den Lift, wenn jemand Musik dazu summt.',
+  '{p} gründet {jahr} eine Band mit {p2}. Bandname und erster Hit: jetzt.',
+  '{p} isst {jahr} gesünder. Ab morgen. Heute gibt es dafür noch einmal Chips.',
+  '{p} verlässt {jahr} Partys rechtzeitig. Niemand hier glaubt das.',
+  '{p} trägt {jahr} Socken, die zusammenpassen. Sockenkontrolle, sofort!',
+  '{p} schreibt {jahr} ein Buch über {p2}. Titel und erster Satz bitte.',
+  '{p} übernimmt {jahr} Verantwortung. Als Erstes für diese Getränkerunde.',
+  '{p} hört {jahr} auf {p2}. Die erste Anweisung gilt ab jetzt.',
 ];
 
 /** Chaos-Alarm: Kommandos, die mitten im Abend losgehen. */
@@ -153,6 +153,106 @@ export const ARTIKEL: Artikel[] = [
     text: 'Entscheidend war die Technik mit {1}. Beim Dopingtest fand man Spuren von {2}. {p2} trug die Fahne und stolperte über {3}. Im Interview sagte {p} nur: „{4}“',
     fragen: ['Eine Hausarbeit als Hauptwort, z. B. „Staubsaugen“', 'Ein Körperteil mit „dem/der“', 'Ein Lebensmittel', 'Ein Tier mit „einen/eine/ein“', 'Deine häufigste Ausrede'],
   },
+  {
+    titel: '{p} bleibt {0} Stunden im Lift stecken',
+    text: 'Zum Überleben gab es nur {1}. Die Zeit vertrieb sich {p} mit {2}. {p2} hörte die Hilferufe, hielt sie aber für {3}. Die ersten Worte in Freiheit: „{4}“',
+    fragen: ['Eine Zahl', 'Ein Lebensmittel', 'Ein Hobby als Hauptwort, z. B. „Häkeln“', 'Ein Geräusch mit „einen/eine/ein“', 'Ein Satz, den man im Supermarkt sagt'],
+  },
+  {
+    titel: 'Kuh und {p}: die Freundschaft des Jahres',
+    text: 'Kennengelernt haben sich die beiden {0}. Seither teilen sie sich {1} und reden stundenlang über {2}. {p2} ist eifersüchtig und hat sich {3} zugelegt. Die Kuh ließ ausrichten: „{4}“',
+    fragen: ['Ein Ort mit „im/in der/am“', 'Ein Kleidungsstück mit „einen/eine/ein“', 'Etwas, über das sich ältere Leute aufregen', 'Ein exotisches Tier mit „einen/eine/ein“', 'Etwas, das man beim ersten Date sagt'],
+  },
+  {
+    titel: '{p} eröffnet Restaurant und serviert nur {0}',
+    text: 'Das Lokal liegt {1} und hat {2} Sitzplätze. Zu jeder Hauptspeise gibt es {3} gratis dazu. {p2} aß dort und schrieb ins Gästebuch: „{4}“',
+    fragen: ['Etwas, das man nicht essen kann', 'Ein ungemütlicher Ort mit „im/in der/am“', 'Eine Zahl', 'Etwas aus dem Kinderzimmer', 'Deine Reaktion, wenn der Wecker läutet'],
+  },
+  {
+    titel: 'Lotto-Sechser: {p} kauft sofort {0}',
+    text: 'Vom Rest des Geldes bestellte {p} {1} Stück {2}. {p2} bekam als Trostpreis {3}. Auf die Frage nach dem nächsten Ziel hieß es nur: „{4}“',
+    fragen: ['Ein Fahrzeug mit „einen/eine/ein“', 'Eine Zahl', 'Dinge aus der Küche, Mehrzahl', 'Etwas völlig Wertloses mit „einen/eine/ein“', 'Ein Lebensmotto'],
+  },
+  {
+    titel: '{p} verwechselt Friseur mit {0}',
+    text: 'Das Ergebnis erinnert laut Augenzeugen an {1}. Als Entschädigung gab es {2} und eine Dose {3}. {p2} findet den neuen Look „{4}“ und will ihn auch.',
+    fragen: ['Ein Geschäft oder Amt mit „dem/der“', 'Ein Tier mit „einen/eine/ein“', 'Ein Werkzeug mit „einen/eine/ein“', 'Etwas Klebriges', 'Ein Eigenschaftswort'],
+  },
+  {
+    titel: 'Wissenschaft bestätigt: {p} besteht zu {0} Prozent aus {1}',
+    text: 'Entdeckt wurde das bei einer Untersuchung {2}. Fachleute raten nun zu täglich drei Portionen {3}. {p2} hatte es schon immer geahnt und sagt: „{4}“',
+    fragen: ['Eine Zahl', 'Ein Getränk', 'Ein Ort mit „im/in der/am“', 'Eine Süßigkeit', 'Ein Satz, den man bereut'],
+  },
+  {
+    titel: '{p} rettet die Welt mit {0}',
+    text: 'Der Angriff der riesigen {1} dauerte nur {2} Minuten. Danach verlangte {p} als Lohn {3}. {p2} hatte sich versteckt und behauptet jetzt: „{4}“',
+    fragen: ['Ein Haushaltsgerät mit „einem/einer“', 'Gemüse, Mehrzahl', 'Eine Zahl', 'Eine Beilage im Wirtshaus', 'Eine billige Ausrede'],
+  },
+  {
+    titel: 'Skandal bei Hochzeit: {p} wirft {0} statt Brautstrauß',
+    text: 'Getroffen wurde {p2}, und zwar direkt {1}. Die Kapelle spielte gerade {2}. Das Buffet mit {3} musste geschlossen werden. Aus dem Mikrofon tönte nur noch: „{4}“',
+    fragen: ['Etwas Schweres mit „einen/eine/ein“', 'Ein Körperteil mit „am/an der“', 'Ein Lied', 'Eine Speise', 'Etwas, das man zu einem Hund sagt'],
+  },
+  {
+    titel: '{p} besteht Führerschein für {0}',
+    text: 'Die Prüfung dauerte {1} Stunden und fand {2} statt. Abzug gab es nur für zu lautes {3}. {p2} fuhr auf dem Rücksitz mit und kam „{4}“ zurück.',
+    fragen: ['Etwas ohne Räder, Mehrzahl', 'Eine Zahl', 'Ein Urlaubsort mit „in/auf/am“', 'Eine Tätigkeit als Hauptwort, z. B. „Singen“', 'Ein Eigenschaftswort'],
+  },
+  {
+    titel: 'Museum zeigt {0} von {p}',
+    text: 'Das Stück stammt aus dem Jahr {1} und riecht noch immer nach {2}. {p2} wollte es berühren und löste damit {3} aus. Der Eintritt kostet {4}.',
+    fragen: ['Ein getragenes Kleidungsstück, z. B. „die linke Socke“', 'Eine Jahreszahl', 'Eine Speise', 'Eine Katastrophe mit „einen/eine/ein“', 'Etwas, das man tauschen kann, mit „einen/eine/ein“'],
+  },
+  {
+    titel: '{p} fliegt mit {0} zum Mond',
+    text: 'An Bord waren außerdem {1} und ein Vorrat {2}. Nach {3} Tagen funkte {p} zur Erde, dass der Mond {4} schmeckt. {p2} hat den Rückflug nicht gebucht.',
+    fragen: ['Eine berühmte Person', 'Tiere, Mehrzahl', 'Etwas zum Naschen', 'Eine Zahl', 'Ein Vergleich, z. B. „wie altes Brot“'],
+  },
+  {
+    titel: 'Horoskop warnt {p} vor {0}',
+    text: 'Besonders gefährlich wird es {1}. Glück bringen dafür {2} und die Zahl {3}. In der Liebe gilt: weniger {4}, mehr Schlaf. {p2} hat dasselbe Sternzeichen und bleibt vorsichtshalber im Bett.',
+    fragen: ['Haushaltsgegenstände, Mehrzahl', 'Ein Zeitpunkt, z. B. „am Dienstag um halb drei“', 'Kleidungsstücke, Mehrzahl', 'Eine Zahl', 'Eine Tätigkeit als Hauptwort'],
+  },
+  {
+    titel: '{p} gewinnt Talentshow mit {0}',
+    text: 'Die Jury brach nach {1} Sekunden in Tränen aus. Als Zugabe folgte ein Tanz mit {2}. {p2} landete auf dem letzten Platz, Begründung: zu viel {3}. Der Siegerspruch: „{4}“',
+    fragen: ['Ein Geräusch als Hauptwort, z. B. „Schmatzen“', 'Eine Zahl', 'Ein Möbelstück mit „einem/einer“', 'Ein Gewürz', 'Ein Werbespruch'],
+  },
+  {
+    titel: 'Wetterbericht: Morgen regnet es {0} auf {p}',
+    text: 'Dazu weht ein starker Wind aus Richtung {1}. Die Behörden empfehlen {2} als Schutzkleidung. {p2} steht seit {3} Uhr im Freien und fängt alles auf. Begründung: „{4}“',
+    fragen: ['Lebensmittel, Mehrzahl', 'Ein Ort in eurer Gegend', 'Ein Gegenstand aus der Küche mit „einen/eine/ein“', 'Eine Uhrzeit, nur die Zahl', 'Eine Erklärung, die niemand glaubt'],
+  },
+  {
+    titel: '{p} verklagt {0} auf {1} Euro',
+    text: 'Der Grund: Beim Frühstück sei plötzlich {2} auf dem Teller gelegen. {p2} sagte dazu aus und erschien vor Gericht nur mit {3} bekleidet. Das Urteil: „{4}“',
+    fragen: ['Eine Firma oder einen Verein', 'Eine Zahl', 'Ein Gegenstand mit „ein/eine“', 'Ein Kleidungsstück mit „einem/einer“', 'Etwas, das Lehrkräfte gern sagen'],
+  },
+  {
+    titel: 'Geheimes Doppelleben: {p} arbeitet nachts als {0}',
+    text: 'Aufgeflogen ist alles, weil {p} im Büro {1} trug. Der Stundenlohn: {2} Euro und {3}. {p2} ist empört, hat sich aber bereits beworben. Im Bewerbungsschreiben steht: „{4}“',
+    fragen: ['Ein Beruf', 'Etwas Auffälliges zum Anziehen mit „einen/eine/ein“', 'Eine Zahl', 'Ein Snack', 'Deine größte Stärke in einem Satz'],
+  },
+  {
+    titel: 'Schatzsuche: {p} gräbt {0} aus',
+    text: 'Der Fund lag {1} Meter tief unter {2}. Fachleute schätzen den Wert auf {3}. {p2} will die Hälfte, weil: „{4}“',
+    fragen: ['Etwas Peinliches mit „einen/eine/ein“', 'Eine Zahl', 'Ein Gebäude mit „dem/der“', 'Etwas Billiges, z. B. „zwei Semmeln“', 'Ein Argument aus einem Streit unter Kindern'],
+  },
+  {
+    titel: '{p} trainiert {0} für den Zirkus',
+    text: 'Die Hauptnummer: ein Sprung durch {1}. Belohnt wird mit {2}. {p2} macht den Clown und wird jeden Abend mit {3} beworfen. Die Kritik jubelt: „{4}“',
+    fragen: ['Kleine Tiere, Mehrzahl', 'Ein Gegenstand mit „einen/eine/ein“', 'Ein Käse oder eine Wurst', 'Etwas Weiches, Mehrzahl', 'Ein übertriebenes Lob'],
+  },
+  {
+    titel: 'Neue Religion: {0} folgen {p}',
+    text: 'Das wichtigste Gebot lautet: Du sollst nicht {1}. Gebetet wird {2}, immer mit Blick auf {3}. {p2} wurde bereits heiliggesprochen und verkündet: „{4}“',
+    fragen: ['Eine Gruppe von Leuten, Mehrzahl, z. B. „Taxifahrende“', 'Eine Tätigkeit im Infinitiv', 'Ein Ort mit „im/in der/am“', 'Ein Gerät mit „den/die/das“', 'Etwas, das auf einem Schild stehen könnte'],
+  },
+  {
+    titel: '{p} schläft {0} Tage durch',
+    text: 'Geweckt wurde {p} erst durch den Geruch von {1}. Im Traum hatte {p} mit {2} Tee getrunken. {p2} nutzte die Zeit und stellte {3} ins Schlafzimmer. Der erste Satz nach dem Aufwachen: „{4}“',
+    fragen: ['Eine Zahl', 'Etwas, das stark riecht', 'Eine Figur aus einem Film', 'Etwas Großes mit „einen/eine/ein“', 'Etwas, das du heute schon gesagt hast'],
+  },
 ];
 
 /** Falscher Ton: normale Sätze, die jemand in einer geheimen Rolle spricht. */
@@ -173,6 +273,20 @@ export const TON_SAETZE: string[] = [
   'Zahlen Sie bar oder mit Karte?',
   'Ich habe heute acht Stunden geschlafen.',
   'Das Passwort ist falsch.',
+  'Darf es ein bisserl mehr sein?',
+  'Die Rolltreppe ist leider außer Betrieb.',
+  'Ich glaube, der Akku ist gleich leer.',
+  'Hast du die Tür zugesperrt?',
+  'Bitte Schuhe ausziehen, ich hab gerade gesaugt.',
+  'Im Kühlschrank ist noch Kartoffelsalat.',
+  'Der Drucker hat schon wieder Papierstau.',
+  'Wir treffen uns um halb acht vor dem Kino.',
+  'Ich hätte gern eine Semmel mit Leberkäse.',
+  'Der Parkplatz kostet zwei Euro pro Stunde.',
+  'Das ist nicht mein Sakko.',
+  'Die Gurken waren im Angebot.',
+  'Könntest du bitte leiser kauen?',
+  'Nächster Halt: Hauptbahnhof.',
 ];
 
 export const TON_ROLLEN: string[] = [
@@ -224,4 +338,4 @@ export const RUECKWAERTS: string[] = [
   'Ich kann fliegen',
 ];
 
-export const BRUELL_WOERTER: string[] = ['LEBERKÄSE!', 'PROSIT!', 'MAHLZEIT!', 'FREIBIER!', 'LAWINE!', 'GÜNTHER!', 'KÄSKNÖPFLE!', 'FEIERABEND!', 'TOOOOR!', 'HABEDERE!', 'ZWETSCHGE!', 'SCHNAPS!'];
+export const BRUELL_WOERTER: string[] = ['LEBERKÄSE!', 'PROSIT!', 'MAHLZEIT!', 'FREIBIER!', 'LAWINE!', 'GÜNTHER!', 'KÄSKNÖPFLE!', 'FEIERABEND!', 'TOOOOR!', 'HABEDERE!', 'ZWETSCHGE!', 'SCHNAPS!', 'KAISERSCHMARRN!', 'OIDA!', 'SERVUS!', 'POWIDL!', 'JODLER!', 'GOOOONG!', 'SPRITZER!', 'MURMELTIER!', 'HOLLARADIO!', 'BRETTLJAUSE!', 'TSCHÜSSIKOWSKI!', 'KRAUTFLECKERL!', 'BERGHEIL!', 'ZUGABE!', 'PAPIERSTAU!', 'KNÖDEL!', 'WECKER!', 'HALLO ECHO!'];

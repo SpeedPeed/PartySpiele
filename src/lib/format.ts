@@ -18,6 +18,17 @@ export function sips(n: number, drinkMode: boolean): string {
   return n === 1 ? '1 Strafpunkt' : `${n} Strafpunkte`;
 }
 
+/** Feste Regeltexte für den Alkoholfrei-Modus umschreiben. */
+export function regelText(t: string, drinkMode: boolean): string {
+  if (drinkMode) return t;
+  return t
+    .replace(/Schlucken/g, 'Strafpunkten')
+    .replace(/Schlucke\b/g, 'Strafpunkte')
+    .replace(/Schluck\b/g, 'Strafpunkt')
+    .replace(/\btrinkt\b/g, 'kassiert')
+    .replace(/\btrinken\b/g, 'kassieren');
+}
+
 export function exText(drinkMode: boolean): string {
   return drinkMode ? 'ein ganzes Glas auf Ex' : '10 Strafpunkte';
 }
@@ -37,20 +48,68 @@ export interface Filled {
   p3: Player | null;
 }
 
+/** Wie oft jemand heute schon als Nebenperson genannt wurde. */
+const named = new Map<string, number>();
+
+/** Der Satz, in dem die Stelle `at` steht, bis genau dorthin. */
+const before = (text: string, at: number) => /[^.!?\n]*$/.exec(text.slice(0, at))![0];
+
+/**
+ * Schluck-Zahl, die der Karte nach die Person am Zug (oder die Verlierer) selbst nimmt.
+ * null = die Karte nennt nur Belohnungen („verteilt {s:2}“) oder Strafen für andere.
+ */
+export function ownPenalty(text: string): number | null {
+  for (const m of text.matchAll(/\{(?:s:(\d+)|ex)\}/g)) {
+    if (!/verteil|diese person|\balle\b|\{p[23]\}/i.test(before(text, m.index))) return Number(m[1] ?? 10);
+  }
+  return null;
+}
+
+/** Zahl der Schlucke, die laut Karte verteilt werden dürfen (0 = keine). */
+export function giveaway(text: string): number {
+  for (const m of text.matchAll(/\{s:(\d+)\}/g)) if (/verteil/i.test(before(text, m.index))) return Number(m[1]);
+  return 0;
+}
+
+const ZAHLWORT: Record<string, number> = { eine: 1, einer: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, zehn: 10, fünfzehn: 15, zwanzig: 20, dreißig: 30, sechzig: 60 };
+
+/** Zeitangabe im Text in Sekunden, wenn sich ein Timer lohnt (höchstens 3 Minuten). */
+export function secondsOf(text: string): number | null {
+  const half = /halbe[nr]? Minute/i.test(text);
+  const m = /(\d+|[a-zäöüß]+)[\s-]+(Sekunde|Minute)/i.exec(text);
+  if (half) return 30;
+  const n = m && (Number(m[1]) || ZAHLWORT[m[1].toLowerCase()]);
+  if (!m || !n) return null;
+  const s = m[2].toLowerCase() === 'minute' ? n * 60 : n;
+  return s >= 5 && s <= 180 ? s : null;
+}
+
 const mark = (p: Player | null, fallback: string) => (p ? NAME_START + p.name + NAME_END : fallback);
 
 /** Ersetzt {p} {p2} {p3} {s:N} {ex} in einem Text. */
 export function fill(text: string, ctx: FillContext): Filled {
   const p = ctx.fixed?.p ?? ctx.current ?? null;
-  const others = shuffle(ctx.players.filter((x) => x.id !== p?.id));
+  // Wer bisher am seltensten Nebenperson war, kommt zuerst dran.
+  const count = (x: Player) => named.get(x.id) ?? 0;
+  const others = shuffle(ctx.players.filter((x) => x.id !== p?.id)).sort((a, b) => count(a) - count(b));
   const p2 = ctx.fixed?.p2 ?? others[0] ?? null;
   const p3 = ctx.fixed?.p3 ?? others.find((x) => x.id !== p2?.id) ?? null;
+  if (p2 && !ctx.fixed?.p2 && text.includes('{p2}')) named.set(p2.id, count(p2) + 1);
+  if (p3 && !ctx.fixed?.p3 && text.includes('{p3}')) named.set(p3.id, count(p3) + 1);
+
+  // Wer alkoholfrei spielt, bekommt Strafpunkte statt Schlucke: entscheidend ist die zuletzt genannte Person im Satz.
+  const drinks = (at: number) => {
+    const s = before(text, at);
+    if (/verteil/i.test(s)) return ctx.drinkMode;
+    const tag = [...s.matchAll(/\{(p[23]?)\}/g)].pop()?.[1];
+    const who = tag ? { p, p2, p3 }[tag as 'p' | 'p2' | 'p3'] : /\{p2\}/.test(text) ? null : p;
+    return ctx.drinkMode && !who?.noAlcohol;
+  };
   const out = text
+    .replace(/\{(?:s:(\d+)|ex)\}/g, (_, n: string | undefined, at: number) => (n ? sips(Number(n), drinks(at)) : exText(drinks(at))))
     .replace(/\{p3\}/g, mark(p3, 'jemand anderes'))
     .replace(/\{p2\}/g, mark(p2, 'jemand'))
-    .replace(/\{p\}/g, mark(p, 'du'))
-    .replace(/\{s:(\d+)\}/g, (_, n) => sips(Number(n), ctx.drinkMode))
-    .replace(/\{ex\}/g, exText(ctx.drinkMode));
+    .replace(/\{p\}/g, mark(p, 'du'));
   return { text: out, p, p2, p3 };
 }
 

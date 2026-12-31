@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { HEISSER_STUHL } from '../data/heisserStuhl';
 import type { Level } from '../data/types';
-import { useCountdown, useDeck, useFill, usePrompts } from '../lib/hooks';
+import { useCountdown, useDeck, useFill, usePrompts, useTurn } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
 import { Button, Confetti, PlayerChip, PromptCard, TimerBar } from '../components/ui';
+import { JokerButton } from './gameKit';
 import './mixSpiele.css';
 
 const SECONDS = 120;
@@ -22,7 +23,7 @@ export default function HeisserStuhl() {
   const { players, settings, addStat } = useStore();
 
   const [phase, setPhase] = useState<Phase>('pick');
-  const [hotId, setHotId] = useState<string>(players[0]?.id ?? '');
+  const turn = useTurn();
   const [q, setQ] = useState<{ text: string; l: Level } | null>(null);
   const [asked, setAsked] = useState(0);
   const [refused, setRefused] = useState(0);
@@ -30,7 +31,7 @@ export default function HeisserStuhl() {
   const [confetti, setConfetti] = useState(0);
   const [history, setHistory] = useState<Record<string, number>>({});
 
-  const hot = players.find((p) => p.id === hotId) ?? players[0];
+  const hot = turn.current!;
 
   const timer = useCountdown(
     SECONDS,
@@ -90,13 +91,11 @@ export default function HeisserStuhl() {
   };
 
   const nextPerson = () => {
-    const i = players.findIndex((p) => p.id === hot.id);
-    setHotId(players[(i + 1) % players.length].id);
+    turn.next();
     setPhase('pick');
     sfx.whoosh();
   };
 
-  if (!hot) return null;
   const drink = settings.drinkMode && !hot.noAlcohol;
 
   if (phase === 'pick') {
@@ -110,7 +109,7 @@ export default function HeisserStuhl() {
               key={p.id}
               player={p}
               selected={p.id === hot.id}
-              onClick={() => setHotId(p.id)}
+              onClick={() => turn.set(p.id)}
               extra={history[p.id] ? <span className="small">🔥{history[p.id]}</span> : undefined}
             />
           ))}
@@ -118,9 +117,7 @@ export default function HeisserStuhl() {
         <Button
           color="purple"
           onClick={() => {
-            const others = players.filter((p) => p.id !== hot.id);
-            const r = others[Math.floor(Math.random() * others.length)] ?? hot;
-            setHotId(r.id);
+            turn.random();
             sfx.drumroll(0.5);
           }}
         >
@@ -157,11 +154,11 @@ export default function HeisserStuhl() {
             <span className="val">{refused}</span>
           </div>
           <div className="score-row">
-            <span className="grow">🍺 Strafe gesamt</span>
+            <span className="grow">Strafe gesamt</span>
             <span className="val">{total ? sips(total, drink) : '–'}</span>
           </div>
         </div>
-        {total > 0 && <p className="muted small">Ist schon in der Statistik eingetragen. Prost, {hot.name}!</p>}
+        {total > 0 && <p className="muted small">Ist schon in der Statistik eingetragen. Danke, {hot.name}!</p>}
         <Button big block color="yellow" onClick={nextPerson}>
           Nächste Person ▶
         </Button>
@@ -189,9 +186,10 @@ export default function HeisserStuhl() {
           Nächste Frage ▶
         </Button>
         <Button color="red" silent onClick={refuse}>
-          Verweigert ✋
+          Verweigert (+{PENALTY})
         </Button>
       </div>
+      <JokerButton player={hot} onSwap={nextQ} />
       <div className="row">
         <Button small color={timer.running ? 'ghost' : 'green'} onClick={() => (timer.running ? timer.stop() : timer.start(timer.left || SECONDS))}>
           {timer.running ? '⏸ Pause' : '▶ Weiter'}

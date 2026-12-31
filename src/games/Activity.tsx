@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Button, Confetti, Seg, TimerBar } from '../components/ui';
+import { Button, Confetti, PlayerChip, Seg, TimerBar } from '../components/ui';
 import { ACTIVITY_WORDS } from '../data/activity';
-import { useCountdown } from '../lib/hooks';
+import { useCountdown, useStored } from '../lib/hooks';
+import { useBusy } from '../lib/pause';
 import { getDeck, pick } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
+import { useStore } from '../lib/store';
+import { naechsterZug } from '../lib/zug';
+import { SIZE, TeamWahl, Weiterspielen, Zeichenflaeche, type Point } from './rundeKit';
 import './arcadeGames.css';
 
 type Phase = 'setup' | 'turn' | 'rolling' | 'choose' | 'secret' | 'play' | 'result' | 'winner';
@@ -26,6 +30,8 @@ const TEAM_COLORS = ['#ff2e88', '#19e3ff', '#3dff6e', '#ffe03a'];
 const DEFAULT_NAMES = ['Team Rot', 'Team Blau', 'Team Grün', 'Team Gelb'];
 const DIFF_LABEL: Record<Diff, string> = { 1: 'Leicht', 2: 'Mittel', 3: 'Schwer' };
 const ROUND_SECS = 60;
+const KEY = 'gaudi-activity-';
+const ALLE = [0, 1, 2, 3];
 
 function Board({ names, points, target, active }: { names: string[]; points: number[]; target: number; active: number }) {
   const cols = Math.min(target, 15);
@@ -52,20 +58,30 @@ function Board({ names, points, target, active }: { names: string[]; points: num
 }
 
 export default function Activity() {
-  const [phase, setPhase] = useState<Phase>('setup');
-  const [count, setCount] = useState(2);
-  const [names, setNames] = useState<string[]>(DEFAULT_NAMES);
-  const [target, setTarget] = useState(15);
-  const [points, setPoints] = useState<number[]>([0, 0, 0, 0]);
-  const [team, setTeam] = useState(0);
-  const [mode, setMode] = useState<Mode>(MODES[0]);
+  const [phase, setPhase] = useStored<Phase>(KEY + 'phase', 'setup');
+  const [count, setCount] = useStored(KEY + 'count', 2);
+  const [names, setNames] = useStored<string[]>(KEY + 'names', DEFAULT_NAMES);
+  const [target, setTarget] = useStored(KEY + 'target', 15);
+  const [points, setPoints] = useStored<number[]>(KEY + 'points', [0, 0, 0, 0]);
+  const [team, setTeam] = useStored(KEY + 'team', 0);
+  const [mode, setMode] = useStored<Mode>(KEY + 'mode', MODES[0]);
   const [slot, setSlot] = useState<string>('🎲');
-  const [diff, setDiff] = useState<Diff>(1);
-  const [word, setWord] = useState('');
+  const [diff, setDiff] = useStored<Diff>(KEY + 'diff', 1);
+  const [word, setWord] = useStored(KEY + 'word', '');
   const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState(false);
-  const [won, setWon] = useState<boolean | null>(null);
+  const [won, setWon] = useStored<boolean | null>(KEY + 'won', null);
   const [confetti, setConfetti] = useState(0);
+  const { players, addStat } = useStore();
+  const [assign, setAssign] = useStored<Record<string, number>>(KEY + 'assign', {});
+  const [turns, setTurns] = useStored<number[]>(KEY + 'turns', [0, 0, 0, 0]);
+  const [imSpiel, setImSpiel] = useStored<number[]>(KEY + 'imSpiel', []);
+  const [getauscht, setGetauscht] = useStored(KEY + 'getauscht', false);
+  const [left, setLeft] = useStored(KEY + 'left', 0);
+  const [ask, setAsk] = useState(phase !== 'setup' && phase !== 'winner');
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const strokes = useRef<Point[][]>([]);
+  useBusy(phase === 'secret' || phase === 'rolling');
   const spinRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const activeNames = names.slice(0, count);
@@ -80,6 +96,16 @@ export default function Activity() {
     { tick: true },
   );
 
+  // Restzeit merken, damit nach dem Neuladen niemand Zeit gewinnt oder verliert.
+  useEffect(() => {
+    if (timer.running) setLeft(timer.left);
+  }, [timer.running, timer.left, setLeft]);
+
+  const teamPlayers = (t: number) => players.filter((p) => assign[p.id] === t);
+  const crew = teamPlayers(team);
+  const wer = crew.length ? crew[turns[team] % crew.length] : null;
+  const zug = naechsterZug(team, points, imSpiel, target);
+
   useEffect(
     () => () => {
       if (spinRef.current) clearInterval(spinRef.current);
@@ -89,6 +115,8 @@ export default function Activity() {
 
   const startGame = () => {
     setPoints([0, 0, 0, 0]);
+    setTurns([0, 0, 0, 0]);
+    setImSpiel(ALLE.slice(0, count));
     setTeam(0);
     setPhase('turn');
     sfx.select();
@@ -114,10 +142,12 @@ export default function Activity() {
     }, 1500);
   };
 
+  const drawWord = (d: Diff) => setWord(getDeck('activity-' + d, BY_DIFF[d].length ? BY_DIFF[d] : ACTIVITY_WORDS).draw()?.w ?? '???');
+
   const choose = (d: Diff) => {
     setDiff(d);
-    const pool = BY_DIFF[d].length ? BY_DIFF[d] : ACTIVITY_WORDS;
-    setWord(getDeck('activity-' + d, pool).draw()?.w ?? '???');
+    drawWord(d);
+    setGetauscht(false);
     setOpen(false);
     setPhase('secret');
     sfx.card();
@@ -125,6 +155,7 @@ export default function Activity() {
 
   const go = () => {
     setPeek(false);
+    strokes.current = [];
     setPhase('play');
     timer.start(ROUND_SECS);
     sfx.powerup();
@@ -135,18 +166,10 @@ export default function Activity() {
     setWon(ok);
     if (ok) {
       const np = points.slice();
-      np[team] = Math.min(target, np[team] + diff);
+      np[team] += diff;
       setPoints(np);
       sfx.success();
       buzz(80);
-      if (np[team] >= target) {
-        setTimeout(() => {
-          setPhase('winner');
-          setConfetti((c) => c + 1);
-          sfx.fanfare();
-          buzz([100, 50, 100, 50, 300]);
-        }, 900);
-      }
     } else {
       sfx.fail();
       buzz([150, 60, 150]);
@@ -155,7 +178,18 @@ export default function Activity() {
   };
 
   const nextTeam = () => {
-    setTeam((t) => (t + 1) % count);
+    setTurns(turns.map((n, t) => (t === team ? n + 1 : n)));
+    if ('sieger' in zug) {
+      setTeam(zug.sieger);
+      teamPlayers(zug.sieger).forEach((p) => addStat(p.id, 'wins', 1));
+      setPhase('winner');
+      setConfetti((c) => c + 1);
+      sfx.fanfare();
+      buzz([100, 50, 100, 50, 300]);
+      return;
+    }
+    setTeam(zug.team);
+    setImSpiel(zug.imSpiel);
     setSlot('🎲');
     setPhase('turn');
     sfx.whoosh();
@@ -164,7 +198,23 @@ export default function Activity() {
   const teamName = activeNames[team];
   const teamStyle: CSSProperties = { color: TEAM_COLORS[team], textShadow: '3px 3px 0 var(--shadow)' };
 
-  if (phase === 'setup') {
+  if (ask)
+    return (
+      <Weiterspielen
+        stand={`Activity: ${activeNames.map((n, t) => `${n} ${points[t]}`).join(', ')}`}
+        onWeiter={() => {
+          setAsk(false);
+          if (phase === 'rolling') setPhase('turn');
+          if (phase === 'play') timer.start(left);
+        }}
+        onNeu={() => {
+          setPhase('setup');
+          setAsk(false);
+        }}
+      />
+    );
+
+  if (phase === 'setup' || (phase === 'winner' && !confetti)) {
     return (
       <div className="screen">
         <div className="center">
@@ -179,6 +229,7 @@ export default function Activity() {
             <input className="input" value={n} maxLength={20} onChange={(e) => setNames((ns) => ns.map((x, i) => (i === t ? e.target.value : x)))} />
           </div>
         ))}
+        <TeamWahl assign={assign} onChange={setAssign} colors={TEAM_COLORS.slice(0, count)} />
         <h2>Zielpunkte</h2>
         <Seg options={[10, 15, 20, 30].map((v) => ({ value: v, label: String(v) }))} value={target} onChange={setTarget} color="var(--yellow)" />
         <div className="panel small">
@@ -196,7 +247,7 @@ export default function Activity() {
   }
 
   if (phase === 'winner') {
-    const w = activePoints.indexOf(Math.max(...activePoints));
+    const w = team;
     return (
       <div className="screen centered center">
         <Confetti fire={confetti} />
@@ -219,7 +270,8 @@ export default function Activity() {
 
   return (
     <div className="screen">
-      <Board names={activeNames} points={activePoints} target={target} active={team} />
+      {phase !== 'play' && <Board names={activeNames} points={activePoints} target={target} active={team} />}
+      {imSpiel.length < count && phase !== 'play' && <div className="notice center">Stechen: {imSpiel.map((t) => activeNames[t]).join(' gegen ')}</div>}
 
       {phase === 'turn' && (
         <div className="col center">
@@ -227,7 +279,13 @@ export default function Activity() {
           <div className="ga-title ga-pop" key={team} style={teamStyle}>
             {teamName}
           </div>
-          <p className="muted">Wer stellt dar? Ausmachen und dann würfeln!</p>
+          {wer ? (
+            <p>
+              Es stellt dar: <PlayerChip player={wer} selected />
+            </p>
+          ) : (
+            <p className="muted">Eine Person aus dem Team stellt dar.</p>
+          )}
           <div className="ga-slot">
             <span>{slot}</span>
           </div>
@@ -271,7 +329,7 @@ export default function Activity() {
           <div className="ga-kicker">
             {mode.emoji} {mode.name} · {DIFF_LABEL[diff]} ({diff} Pkt)
           </div>
-          <p className="notice">🙈 Nur die darstellende Person schaut hin!</p>
+          <p className="notice">🙈 Nur {wer ? wer.name : 'die darstellende Person'} schaut hin!</p>
           <div
             className={'ga-secret' + (open ? ' open' : '')}
             onClick={() => {
@@ -289,6 +347,19 @@ export default function Activity() {
               </div>
             )}
           </div>
+          {open && !getauscht && (
+            <Button
+              small
+              color="purple"
+              onClick={() => {
+                drawWord(diff);
+                setGetauscht(true);
+              }}
+            >
+              🔄 Anderer Begriff (1×)
+            </Button>
+          )}
+          {mode.id === 'zeichnen' && <p className="muted small">Gezeichnet wird gleich am Handy. Leg es so hin, dass dein Team zuschauen kann.</p>}
           <Button color="green" big block onClick={go}>
             ⏱ Start ({ROUND_SECS} s)
           </Button>
@@ -296,44 +367,55 @@ export default function Activity() {
       )}
 
       {phase === 'play' && (
-        <div className="col center">
-          <div className="row between">
-            <span className="pixel" style={{ fontSize: 10, ...teamStyle }}>
-              {teamName}
-            </span>
-            <span className="pixel" style={{ fontSize: 18, color: timer.left <= 10 ? 'var(--red)' : 'var(--yellow)' }}>
-              {timer.left}s
-            </span>
-          </div>
-          <TimerBar left={timer.left} total={ROUND_SECS} />
-          <div style={{ fontSize: 80 }} className={timer.running ? 'pulse' : undefined}>
-            {mode.emoji}
-          </div>
-          <div
-            className={'ga-secret' + (peek ? ' open' : '')}
-            style={{ minHeight: 90 }}
-            onPointerDown={() => setPeek(true)}
-            onPointerUp={() => setPeek(false)}
-            onPointerLeave={() => setPeek(false)}
-          >
-            {peek ? (
-              <div className="pixel" style={{ fontSize: 18, color: 'var(--yellow)' }}>
-                {word}
-              </div>
-            ) : (
-              <div className="pixel" style={{ fontSize: 9 }}>
-                GEDRÜCKT HALTEN ZUM SPICKEN
-              </div>
+        <div className={'ga-split center' + (mode.id === 'zeichnen' ? ' malen' : '')}>
+          {mode.id === 'zeichnen' ? (
+            <Zeichenflaeche canvas={canvas} strokes={strokes} aktiv={timer.running} />
+          ) : (
+            <div style={{ fontSize: 80 }} className={timer.running ? 'pulse' : undefined}>
+              {mode.emoji}
+            </div>
+          )}
+          <div className="col">
+            <div className="row between">
+              <span className="pixel" style={{ fontSize: 10, ...teamStyle }}>
+                {teamName}
+              </span>
+              <span className="pixel" style={{ fontSize: 18, color: timer.left <= 10 ? 'var(--red)' : 'var(--yellow)' }}>
+                {timer.left}s
+              </span>
+            </div>
+            <TimerBar left={timer.left} total={ROUND_SECS} />
+            <div
+              className={'ga-secret' + (peek ? ' open' : '')}
+              style={{ minHeight: mode.id === 'zeichnen' ? 56 : 90 }}
+              onPointerDown={() => setPeek(true)}
+              onPointerUp={() => setPeek(false)}
+              onPointerLeave={() => setPeek(false)}
+            >
+              {peek ? (
+                <div className="pixel" style={{ fontSize: 18, color: 'var(--yellow)' }}>
+                  {word}
+                </div>
+              ) : (
+                <div className="pixel" style={{ fontSize: 9 }}>
+                  GEDRÜCKT HALTEN ZUM SPICKEN
+                </div>
+              )}
+            </div>
+            {!timer.running && timer.left === 0 && <div className="notice">⏰ Zeit aus! Wurde es noch rechtzeitig erraten?</div>}
+            {mode.id === 'zeichnen' && (
+              <Button small color="ghost" onClick={() => canvas.current?.getContext('2d')?.clearRect(0, 0, SIZE, SIZE)}>
+                🧽 Zeichnung löschen
+              </Button>
             )}
-          </div>
-          {!timer.running && timer.left === 0 && <div className="notice">⏰ Zeit aus! Wurde es noch rechtzeitig erraten?</div>}
-          <div className="grid2">
-            <Button color="green" big onClick={() => resolve(true)} silent>
-              ✔ Erraten
-            </Button>
-            <Button color="red" big onClick={() => resolve(false)} silent>
-              ✘ Nicht
-            </Button>
+            <div className="grid2">
+              <Button color="green" big onClick={() => resolve(true)} silent>
+                ✔ Erraten
+              </Button>
+              <Button color="red" big onClick={() => resolve(false)} silent>
+                ✘ Nicht
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -348,7 +430,7 @@ export default function Activity() {
             <p>{won ? `${teamName} rückt vor – leiwand!` : 'Keine Punkte. Oida, das war doch eindeutig!'}</p>
           </div>
           <Button color="yellow" big block onClick={nextTeam}>
-            Weiter an {activeNames[(team + 1) % count]} ▶
+            {'sieger' in zug ? 'Endstand ▶' : `Weiter an ${activeNames[zug.team]} ▶`}
           </Button>
         </div>
       )}

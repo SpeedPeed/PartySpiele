@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Button, Confetti, Panel, PlayerChip, Rich, Seg } from '../components/ui';
 import { useFill, useTurn } from '../lib/hooks';
+import { WhoDrinks } from '../components/RoundSheet';
+import { Notiert, useBuchen, type Buchung } from '../games/rundeKit';
 import { useStore } from '../lib/store';
 import { rand } from '../lib/random';
 import { buzz, sfx } from '../lib/sound';
@@ -37,10 +39,10 @@ interface DrinkFace {
 }
 
 const DRINK_FACES: DrinkFace[] = [
-  { e: '🍺', t: 'Du trinkst {s:1}!', tp: '{p} trinkt {s:1}!', c: '#ff2e88' },
-  { e: '👈', t: 'Links von dir trinkt {s:1}!', tp: 'Links von {p} trinkt {s:1}!', c: '#19e3ff' },
-  { e: '👉', t: 'Rechts von dir trinkt {s:1}!', tp: 'Rechts von {p} trinkt {s:1}!', c: '#ffe03a' },
-  { e: '🍻', t: 'Alle trinken {s:1}! Prost!', tp: 'Alle trinken {s:1}! Prost!', c: '#3dff6e' },
+  { e: '🍺', t: 'Du nimmst {s:1}!', tp: '{p} nimmt {s:1}!', c: '#ff2e88' },
+  { e: '👈', t: 'Links von dir nimmt {s:1}!', tp: 'Links von {p} nimmt {s:1}!', c: '#19e3ff' },
+  { e: '👉', t: 'Rechts von dir nimmt {s:1}!', tp: 'Rechts von {p} nimmt {s:1}!', c: '#ffe03a' },
+  { e: '🍻', t: 'Alle nehmen {s:1}! Prost!', tp: 'Alle nehmen {s:1}! Prost!', c: '#3dff6e' },
   { e: '🎁', t: 'Verteil {s:2}!', tp: '{p} verteilt {s:2}!', c: '#ff8a1f' },
   { e: '💧', t: 'Wasser! 💧 Ein Schluck Wasser für dich – Gesundheit!', tp: 'Wasser! 💧 {p} trinkt einen Schluck Wasser – Gesundheit!', c: '#5fa8ff' },
 ];
@@ -113,6 +115,8 @@ export default function Wuerfel() {
   const [faceText, setFaceText] = useState('');
   const [faceRoll, setFaceRoll] = useState(0);
   const [roller, setRoller] = useState<string | null>(null);
+  const [booked, setBooked] = useState<Buchung>([]);
+  const buchen = useBuchen();
 
   // Münze
   const [rot, setRot] = useState(0);
@@ -173,6 +177,8 @@ export default function Wuerfel() {
         setFace(f);
         setFaceText(fill(who ? df.tp : df.t, who).text);
         setRoller(who?.id ?? null);
+        // Steht fest, wen es trifft, zählt die App selbst.
+        setBooked(buchen(f === 0 && who ? [{ p: who, n: 1 }] : f === 3 ? players.map((p) => ({ p, n: 1 })) : []));
         setFaceRoll((x) => x + 1);
         setRolling(false);
         if (f === 3) {
@@ -184,7 +190,7 @@ export default function Wuerfel() {
         if (players.length) turn.next();
       }
     }, 75);
-  }, [rolling, players.length, turn, fill]);
+  }, [rolling, players, turn, fill, buchen]);
 
   const flipCoin = useCallback(() => {
     if (rolling) return;
@@ -310,6 +316,8 @@ export default function Wuerfel() {
               <div style={{ fontSize: 30, lineHeight: 1.15 }}>
                 <Rich text={faceText} />
               </div>
+              <Notiert key={faceRoll} list={booked} />
+              {(face === 1 || face === 2 || face === 4) && <WhoDrinks key={'w' + faceRoll} label={face === 4 ? 'Wer bekommt sie?' : undefined} />}
             </Panel>
           )}
           <Button color="pink" big block onClick={rollDrink} disabled={rolling}>

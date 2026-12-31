@@ -6,28 +6,11 @@ import { useStore } from '../lib/store';
 import { sips } from '../lib/format';
 import { buzz, sfx } from '../lib/sound';
 import { Button, LevelBadge } from '../components/ui';
+import { WhoDrinks } from '../components/RoundSheet';
+import { NumberPick } from './gameKit';
 import './mixSpiele.css';
 
 type Phase = 'show' | 'count' | 'voted';
-
-export function Stepper({ label, value, onChange, color }: { label: string; value: number; onChange: (v: number) => void; color: 'pink' | 'cyan' }) {
-  return (
-    <div className="col" style={{ alignItems: 'center', gap: 4 }}>
-      <span className="pixel" style={{ fontSize: 10, color: `var(--${color})` }}>
-        {label}
-      </span>
-      <div className="gx-stepper">
-        <Button small color="ghost" onClick={() => onChange(Math.max(0, value - 1))}>
-          −
-        </Button>
-        <span className="v">{value}</span>
-        <Button small color={color} onClick={() => onChange(Math.min(99, value + 1))}>
-          +
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export default function EntwederOder() {
   const items = usePrompts(ENTWEDER_ODER);
@@ -37,8 +20,7 @@ export default function EntwederOder() {
   const [n, setN] = useState(1);
   const [phase, setPhase] = useState<Phase>('show');
   const [count, setCount] = useState(3);
-  const [a, setA] = useState(0);
-  const [b, setB] = useState(0);
+  const [votes, setVotes] = useState<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -47,8 +29,7 @@ export default function EntwederOder() {
     setCard(draw());
     setN((x) => x + 1);
     setPhase('show');
-    setA(0);
-    setB(0);
+    setVotes(null);
     sfx.card();
   };
 
@@ -77,8 +58,10 @@ export default function EntwederOder() {
 
   if (!card) return <p className="center muted">Keine Fragen für diese Stufen.</p>;
 
-  const total = a + b;
-  const minority = total === 0 ? null : a === b ? 'tie' : a < b ? 'a' : 'b';
+  const a = votes ?? 0;
+  const b = players.length - a;
+  // Einstimmig: niemand ist in der Minderheit.
+  const minority = votes === null ? null : !a || !b ? 'none' : a === b ? 'tie' : a < b ? 'a' : 'b';
   const s1 = sips(1, settings.drinkMode);
 
   return (
@@ -122,20 +105,22 @@ export default function EntwederOder() {
             JETZT ZEIGEN! 👈 A · B 👉
           </div>
           <div className="panel">
-            <p className="small muted center" style={{ marginTop: 0 }}>
-              Optional: Wie viele für A, wie viele für B?{players.length ? ` (${players.length} Leute)` : ''}
-            </p>
-            <div className="row" style={{ justifyContent: 'space-around' }}>
-              <Stepper label="TEAM A" value={a} onChange={setA} color="pink" />
-              <Stepper label="TEAM B" value={b} onChange={setB} color="cyan" />
-            </div>
+            {players.length > 1 && (
+              <>
+                <p className="center" style={{ marginTop: 0 }}>
+                  Wie viele zeigen auf A?
+                </p>
+                <NumberPick max={players.length} value={votes} onChange={setVotes} label="Stimmen für A" />
+              </>
+            )}
             {minority && (
               <div className="gx-stamp bad" key={minority} style={{ marginTop: 8 }}>
-                {minority === 'tie' ? `Unentschieden – ALLE trinken ${s1}! 🍻` : `Minderheit Team ${minority.toUpperCase()} trinkt ${s1}! 🍺`}
+                {minority === 'tie' ? `Gleichstand: Alle nehmen ${s1}!` : minority === 'none' ? 'Einstimmig! Niemand nimmt was.' : `Minderheit ${minority.toUpperCase()} (${Math.min(a, b)}) nimmt je ${s1}!`}
               </div>
             )}
-            {!minority && <p className="center small muted">Die Minderheit trinkt {s1}. Gleichstand? Alle!</p>}
+            {!minority && <p className="center small muted">Die Minderheit nimmt {s1}. Gleichstand? Alle!</p>}
           </div>
+          <WhoDrinks key={`w${n}`} />
           <Button big block color="green" onClick={next}>
             Weiter ▶
           </Button>

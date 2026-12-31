@@ -1,26 +1,19 @@
-import { Confetti, Panel, TopBar } from '../components/ui';
+import { useNavigate } from 'react-router-dom';
+import { Button, Confetti, Panel, TopBar } from '../components/ui';
 import { sips } from '../lib/format';
+import { useAbend } from '../lib/abend';
+import { MISSION_KEY } from '../games/missionen';
 import { statsOf, useStore, type Player, type PlayerStats } from '../lib/store';
+import { awards, TITLES } from '../lib/titel';
 import { useEffect, useState } from 'react';
 import { sfx } from '../lib/sound';
 
-interface Title {
-  emoji: string;
-  name: string;
-  desc: string;
-  key: keyof PlayerStats;
-}
-
-const TITLES: Title[] = [
-  { emoji: '🍺', name: 'Schluckspecht des Abends', desc: 'Die meisten Schlucke/Strafpunkte', key: 'sips' },
-  { emoji: '🦁', name: 'Mutigste Sau', desc: 'Die meisten erledigten Aufgaben', key: 'done' },
-  { emoji: '🐔', name: 'Angsthase', desc: 'Am öftesten gekniffen', key: 'refused' },
-  { emoji: '🏆', name: 'Gaudi-Champion', desc: 'Die meisten Siege', key: 'wins' },
-  { emoji: '⭐', name: 'Punktekönig:in', desc: 'Die meisten Punkte', key: 'points' },
-];
-
 export default function Stats() {
-  const { players, stats, settings } = useStore();
+  // Auch wer schon heimgegangen ist, bleibt in der Wertung.
+  const { allPlayers: players, stats, settings, resetStats } = useStore();
+  const [, setAbend] = useAbend();
+  const nav = useNavigate();
+  const [step, setStep] = useState(-1);
   const [fire, setFire] = useState(0);
   useEffect(() => {
     if (players.length) {
@@ -43,6 +36,58 @@ export default function Stats() {
   };
 
   const ranking = players.slice().sort((a, b) => statsOf(stats, b.id).sips - statsOf(stats, a.id).sips);
+
+  const list = awards(players, stats);
+  const show = () => {
+    setStep((x) => x + 1);
+    setFire((x) => x + 1);
+    sfx.fanfare();
+  };
+  const finish = () => {
+    resetStats();
+    setAbend(null);
+    localStorage.removeItem(MISSION_KEY);
+    nav('/', { replace: true });
+  };
+
+  if (step >= 0) {
+    const a = list[step];
+    return (
+      <div className="app">
+        <Confetti fire={fire} />
+        <TopBar title="Siegerehrung" onBack={() => setStep(-1)} />
+        <div className="screen centered center" key={step}>
+          {a ? (
+            <>
+              <div className="avatar-big">{a.player.avatar}</div>
+              <div className="big-num" style={{ fontSize: 26 }}>
+                {a.player.name}
+              </div>
+              <h1>
+                {a.emoji} {a.name}
+              </h1>
+              <p>{a.desc}</p>
+              <Button big block color="yellow" onClick={show}>
+                Applaus! Weiter ▶
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="avatar-big">🌙</div>
+              <h1>Das war euer Abend</h1>
+              <p>Kommt gut heim. Wer getrunken hat, fährt nicht.</p>
+              <Button block color="ghost" onClick={() => setStep(-1)}>
+                Punkte behalten
+              </Button>
+              <Button big block color="green" onClick={finish}>
+                Abend beenden, alles auf null
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -88,7 +133,12 @@ export default function Stats() {
             </div>
           );
         })}
-        <p className="muted small center">Schlucke zählst du in jedem Spiel über den 🍺-Knopf unten rechts.</p>
+        <p className="muted small center">Mitzählen könnt ihr in jedem Spiel über {settings.drinkMode ? '🍺' : '⭐'} oben rechts.</p>
+        {players.length > 0 && (
+          <Button big block color="pink" onClick={show}>
+            🏁 Siegerehrung &amp; Abend beenden
+          </Button>
+        )}
       </div>
     </div>
   );

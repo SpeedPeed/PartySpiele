@@ -3,6 +3,7 @@ import type { Level } from '../data/types';
 import { useDeck, useFill } from '../lib/hooks';
 import type { Player } from '../lib/store';
 import { sfx } from '../lib/sound';
+import { WhoDrinks } from './RoundSheet';
 import { Button, PromptCard } from './ui';
 
 /**
@@ -20,6 +21,7 @@ export function CardStack<T extends { t: string; l?: Level }>({
   footer,
   nextLabel = 'Nächste Karte ▶',
   onNext,
+  drinkers,
 }: {
   deckKey: string;
   items: readonly T[];
@@ -31,6 +33,8 @@ export function CardStack<T extends { t: string; l?: Level }>({
   footer?: (card: T) => ReactNode;
   nextLabel?: string;
   onNext?: () => void;
+  /** Zeigt „Wer trinkt?“ unter der Karte. */
+  drinkers?: boolean;
 }) {
   const draw = useDeck(deckKey, items);
   const fill = useFill();
@@ -55,6 +59,7 @@ export function CardStack<T extends { t: string; l?: Level }>({
     <div className="screen">
       <PromptCard kicker={kicker} text={text} level={card.l} color={color} emoji={emoji} cardKey={n} />
       {footer?.(card)}
+      {drinkers && <WhoDrinks key={`w${n}`} />}
       <Button color="yellow" block big onClick={next}>
         {nextLabel}
       </Button>

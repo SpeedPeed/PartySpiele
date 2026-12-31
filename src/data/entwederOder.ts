@@ -1,3 +1,4 @@
+import { jugendfrei } from './stufen';
 import type { Choice } from './types';
 import ENTWEDER_ODER_x_1 from './more/ENTWEDER_ODER.x-1';
 import ENTWEDER_ODER_x_2 from './more/ENTWEDER_ODER.x-2';
@@ -5,7 +6,7 @@ import ENTWEDER_ODER_x_3 from './more/ENTWEDER_ODER.x-3';
 import ENTWEDER_ODER_x_4 from './more/ENTWEDER_ODER.x-4';
 
 /** "Würdest du eher a oder b?" – a und b sind nur die Optionen, klein beginnend, ohne Fragezeichen. */
-export const ENTWEDER_ODER: Choice[] = [
+export const ENTWEDER_ODER: Choice[] = jugendfrei([
   // ---------- Stufe 1: Harmlos ----------
   { a: 'nur noch Almdudler trinken', b: 'nur noch warmes Bier trinken', l: 1 },
   { a: 'jeden Tag Schnitzel essen', b: 'nie wieder Schnitzel essen', l: 1 },
@@ -319,4 +320,4 @@ export const ENTWEDER_ODER: Choice[] = [
   ...ENTWEDER_ODER_x_2,
   ...ENTWEDER_ODER_x_3,
   ...ENTWEDER_ODER_x_4,
-];
+]);
